@@ -3058,6 +3058,7 @@ local f=Tabs.Move:AddRightGroupbox("other")
 f:AddToggle("FlyOn",{Text="flight / fly hack",Default=false})
 :AddKeyPicker("FlyKey",{Default="F",Mode="Toggle",Text="fly",SyncToggleState=true})
 f:AddSlider("FlySpeed",{Text="flight speed",Default=60,Min=10,Max=300,Rounding=0})
+f:AddToggle("FlyBypass",{Text="fly bypass (before / start of round)",Default=false,Tooltip="Moves your character by position and un-anchors it, so you can fly while the game has you frozen before or at the start of a round. It also turns itself on for a few seconds whenever it detects you are anchored"})
 f:AddToggle("InfJump",{Text="infinite double jumps",Default=false})
 f:AddToggle("JumpOn",{Text="jump power override",Default=false})
 f:AddSlider("JumpPower",{Text="jump power",Default=80,Min=20,Max=300,Rounding=0})
@@ -6763,7 +6764,24 @@ if UIS:IsKeyDown(Enum.KeyCode.Space)then vert+=1 end
 if UIS:IsKeyDown(Enum.KeyCode.LeftShift)or UIS:IsKeyDown(Enum.KeyCode.LeftControl)then vert-=1 end
 if IS_TOUCH and h.Jump then vert+=1 end
 local sp=O("FlySpeed")or 60
+if r.Anchored then move.bypassUntil=os.clock()+6 end
+if T("FlyBypass")or os.clock()<(move.bypassUntil or 0)then
+-- el juego congela al personaje al empezar la ronda (anchored / velocidad forzada): se le quita el anchor y se mueve por posicion
+if r.Anchored then r.Anchored=false end
+if os.clock()-(move.unanchorT or 0)>0.4 then
+move.unanchorT=os.clock()
+for _,part in ipairs(c:GetDescendants())do
+if part:IsA("BasePart")and part.Anchored then pcall(function()part.Anchored=false end)end
+end
+end
+local step=(dir*sp+Vector3.new(0,vert*sp,0))*math.min(dt or 0.016,0.1)
+local cf=r.CFrame
+r.CFrame=CFrame.new(cf.Position+step)*(cf-cf.Position)
+r.AssemblyLinearVelocity=Vector3.zero
+r.AssemblyAngularVelocity=Vector3.zero
+else
 r.AssemblyLinearVelocity=dir*sp+Vector3.new(0,vert*sp,0)
+end
 elseif move.flying then
 move.flying=false
 h.PlatformStand=false
@@ -7360,15 +7378,46 @@ nsLast[o]=nil
 if base~=t then pcall(function()o.Text=base end)end
 end
 end
+local nsOwnGui={LukeEnhancements=true,LukeCosmeticChanger=true}
+local function nsOwn(o)
+local sg=o:FindFirstAncestorWhichIsA("ScreenGui")
+return sg~=nil and nsOwnGui[sg.Name]==true
+end
 local function nsWatch(o)
-if nsSeen[o]or not(o:IsA("TextLabel")or o:IsA("TextButton"))then return end
+if nsSeen[o]or not(o:IsA("TextLabel")or o:IsA("TextButton")or o:IsA("TextBox"))then return end
+if nsOwn(o)then return end
 nsSeen[o]=true
+if not(o:IsA("TextBox")and o:IsFocused())then nsFix(o)end
+nsConns[#nsConns+1]=o:GetPropertyChangedSignal("Text"):Connect(function()
+if o:IsA("TextBox")and o:IsFocused()then return end
 nsFix(o)
-nsConns[#nsConns+1]=o:GetPropertyChangedSignal("Text"):Connect(function()nsFix(o)end)
+end)
+end
+-- los juegos tambien piden el nombre por id: se cambia en todas las llamadas
+local nsAsyncHooked=false
+local function nsHookAsync()
+if nsAsyncHooked or type(genv.hookfunction)~="function"then return end
+nsAsyncHooked=true
+pcall(function()
+local old
+local function repl(self,uid,...)
+local res=old(self,uid,...)
+if type(res)=="string"and not U.dead and not checkcaller_()then
+if uid==LP.UserId then
+if T("NSUserOn")and(O("NSUser")or"")~=""then return O("NSUser")end
+elseif T("NSOtherOn")and(O("NSOther")or"")~=""and Players:GetPlayerByUserId(uid)then
+return O("NSOther")
+end
+end
+return res
+end
+old=genv.hookfunction(Players.GetNameFromUserIdAsync,newcc(repl))
+end)
 end
 local function nsStart()
 if nsStarted or not(T("NSUserOn")or T("NSLocalOn")or T("NSOtherOn"))then return end
 nsStarted=true
+nsHookAsync()
 local roots={}
 local pg=LP:FindFirstChildOfClass("PlayerGui")
 if pg then roots[#roots+1]=pg end
@@ -7426,6 +7475,7 @@ for _,p in ipairs(Players:GetPlayers())do if p~=LP then setName(p,p.DisplayName)
 end
 F.nsStart()
 if F.nsStarted()then
+if os.clock()-(F.nsLastScan or 0)>3 then F.nsLastScan=os.clock()F.nsSig=""end
 F.nsClear()
 local parts={}
 for _,pr in ipairs(F.nsMap())do parts[#parts+1]=pr[1].."="..pr[2]end
