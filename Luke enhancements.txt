@@ -166,32 +166,19 @@ notifyHost=create("Frame",{BackgroundTransparency=1,Position=UDim2.fromOffset(10
 create("UIListLayout",{Padding=UDim.new(0,4),SortOrder=Enum.SortOrder.LayoutOrder},notifyHost)
 local panel,activeWindow,connections=nil,nil,{}
 do
-local SWAP_LABEL=true -- button says Close while menu is open
+local SWAP_LABEL=false -- true = button says "Close" while the menu is open
 local OUTLINE_C=Color3.fromRGB(50,50,50)
-local btnSize=isMobile and 64 or 50
-local openBtn=create("Frame",{Name="OpenMenuButton",BackgroundColor3=Color3.fromRGB(15,15,15),BackgroundTransparency=0.35,BorderColor3=Color3.fromRGB(0,0,0),BorderSizePixel=1,
-Position=UDim2.new(0.5,0,0,GuiService:GetGuiInset().Y+8),AnchorPoint=Vector2.new(0.5,0),Size=UDim2.fromOffset(btnSize,btnSize),ZIndex=5000},gui)
-corner(openBtn,12)
-local openInner=create("Frame",{BackgroundColor3=Color3.fromRGB(20,20,20),BackgroundTransparency=0.35,BorderColor3=OUTLINE_C,BorderMode=Enum.BorderMode.Inset,BorderSizePixel=1,Size=UDim2.fromScale(1,1),ZIndex=5001},openBtn)
-corner(openInner,11)
-local openText=create("TextButton",{AutoButtonColor=false,BackgroundTransparency=1,BorderSizePixel=0,Font=Enum.Font.Ubuntu,Size=UDim2.fromScale(1,1),Text="Open",TextColor3=Color3.fromRGB(255,255,255),TextSize=isMobile and 16 or 14,TextXAlignment=Enum.TextXAlignment.Center,TextYAlignment=Enum.TextYAlignment.Center,TextStrokeTransparency=0.5,ZIndex=5002},openInner)
-local function toggleMenu()
--- prefer main menu window when it exists
-local win=mainWin or activeWindow
-if not win then return end
-win.Visible=not win.Visible
-activeWindow=win
-end
-openText.Activated:Connect(toggleMenu)
--- also accept direct touch on the frame (some mobile executors)
-openBtn.InputBegan:Connect(function(input)
-if input.UserInputType==Enum.UserInputType.Touch or input.UserInputType==Enum.UserInputType.MouseButton1 then
-toggleMenu()
-end
+local openBtn=create("Frame",{Name="OpenMenuButton",BackgroundColor3=Color3.fromRGB(15,15,15),BackgroundTransparency=0.6,BorderColor3=Color3.fromRGB(0,0,0),BorderSizePixel=1,
+Position=UDim2.new(0.5,0,0,GuiService:GetGuiInset().Y-30),AnchorPoint=Vector2.new(0.5,0),Size=UDim2.fromOffset(50,50),ZIndex=5},gui)
+corner(openBtn,10)
+local openInner=create("Frame",{BackgroundColor3=Color3.fromRGB(20,20,20),BackgroundTransparency=0.6,BorderColor3=OUTLINE_C,BorderMode=Enum.BorderMode.Inset,BorderSizePixel=1,Size=UDim2.fromScale(1,1),ZIndex=6},openBtn)
+corner(openInner,9)
+local openText=create("TextButton",{AutoButtonColor=false,BackgroundTransparency=1,BorderSizePixel=0,Font=Enum.Font.Ubuntu,Size=UDim2.fromScale(1,1),Text="Open",TextColor3=Color3.fromRGB(255,255,255),TextSize=14,TextXAlignment=Enum.TextXAlignment.Center,TextYAlignment=Enum.TextYAlignment.Center,TextStrokeTransparency=0.5,ZIndex=7},openInner)
+openText.Activated:Connect(function()
+if activeWindow then activeWindow.Visible=not activeWindow.Visible end
 end)
 table.insert(connections,game:GetService("RunService").Heartbeat:Connect(function()
-local win=mainWin or activeWindow
-openText.Text=(SWAP_LABEL and win and win.Visible)and"Close"or"Open"
+openText.Text=(SWAP_LABEL and activeWindow and activeWindow.Visible)and"Close"or"Open"
 end))
 end
 local list,overPlaceList,overPlaceRow,listening,placeValue
@@ -405,8 +392,7 @@ end
 do
 local TweenService=game:GetService("TweenService")
 local MW,MH,COL_W,ROW_HT,GAP,ROW_RADIUS,TAB_W=637,550,300,30,5,2,126
-local MAIN_SCALE=1.28
-local mainUIScale=nil
+local MAIN_SCALE=1.1
 if isMobile then
 local vp=(workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize)or Vector2.new(850,400)
 local target=math.clamp(math.min(vp.X*0.8/MW,vp.Y*0.85/MH),0.63,1.3)
@@ -1429,7 +1415,7 @@ Name="MainMenu",Size=UDim2.fromOffset(MW,MH),
 Position=UDim2.fromOffset(math.floor((vp.X-MW*MAIN_SCALE*SCALE)/2),math.floor((vp.Y-MH*MAIN_SCALE*SCALE)/2)),
 BackgroundColor3=M.Panel,BorderSizePixel=0,
 },gui)
-mainUIScale=create("UIScale",{Scale=SCALE*MAIN_SCALE},win)
+create("UIScale",{Scale=SCALE*MAIN_SCALE},win)
 local header=create("Frame",{Name="Header",BackgroundTransparency=1,Size=UDim2.fromOffset(MW,58)},win)
 makeDraggable(header,win)
 drawPixelText(header,TITLE,2.5,3,14,17)
@@ -3554,22 +3540,6 @@ u:AddToggle("AutoExecute",{Text="auto execute",Default=false,Tooltip="Runs this 
 u:AddButton({Text="unload",Func=function()F.unload()end})
 local m=Tabs.Settings:AddLeftGroupbox("menu")
 m:AddLabel("menu bind"):AddKeyPicker("MenuKeybind",{Default="RightShift",NoUI=true,Text="menu keybind"})
-m:AddSlider("MenuScale",{Text="menu size",Default=math.floor(MAIN_SCALE*100+0.5),Min=60,Max=160,Rounding=0,Suffix="%",Tooltip="Make the menu smaller or larger"})
-Options.MenuScale:OnChanged(function(v)
-local s=math.clamp((tonumber(v)or 100)/100,0.6,1.6)
-MAIN_SCALE=s
-if mainUIScale then
-mainUIScale.Scale=SCALE*MAIN_SCALE
-end
--- keep window roughly centered when resizing
-if mainWin and mainWin.Parent then
-local vp=gui.AbsoluteSize
-mainWin.Position=UDim2.fromOffset(
-math.floor((vp.X-MW*MAIN_SCALE*SCALE)/2),
-math.floor((vp.Y-MH*MAIN_SCALE*SCALE)/2)
-)
-end
-end)
 Library.ToggleKeybind=Options.MenuKeybind
 ThemeManager:SetLibrary(Library)
 SaveManager:SetLibrary(Library)
