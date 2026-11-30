@@ -2940,21 +2940,21 @@ rv:AddToggle("AimFOVSpin",{Text="moving rotation",Default=false})
 rv:AddSlider("AimFOVRadius",{Text="radius",Default=100,Min=0,Max=1000,Rounding=0,Suffix=" px"})
 rv:AddSlider("AimSmoothing",{Text="smoothing",Default=100,Min=1,Max=100,Rounding=0,Suffix="%"})
 local rg=Tabs.Ragebot:AddLeftGroupbox("ragebot")
-rg:AddToggle("RageOn",{Text="enabled",Default=false,Tooltip="Rivals only. Desync + UseItem ragebot (closest enemy)"})
+rg:AddToggle("RageOn",{Text="enabled",Default=false,Tooltip="Rivals only. Fires the item remotes straight at the closest enemy"})
 :AddKeyPicker("RageKey",{Default="RightAlt",Mode="Toggle",Text="ragebot",SyncToggleState=true})
 rg:AddDropdown("RageMode",{Text="mode",Values={"gun","knife","melee"},Default="gun"})
 rg:AddDropdown("RageWeapon",{Text="preferred weapon",Values={"primary","secondary"},Default="primary"})
 rg:AddToggle("RageTeam",{Text="team check",Default=true})
 rg:AddToggle("RageSwap",{Text="swap when empty",Default=true})
-rg:AddSlider("RageRate",{Text="fire rate delay",Default=1,Min=0,Max=250,Rounding=0,Suffix=" ms"})
+rg:AddSlider("RageAttempts",{Text="shoot attempts",Default=2,Min=1,Max=4,Rounding=0})
+rg:AddSlider("RageRate",{Text="fire rate delay",Default=8,Min=0,Max=250,Rounding=0,Suffix=" ms"})
+rg:AddToggle("RageVoid",{Text="void spam",Default=false})
+rg:AddSlider("RageVoidHide",{Text="void hide",Default=0.25,Min=0.05,Max=2,Rounding=2,Suffix=" s"})
+rg:AddSlider("RageVoidAttack",{Text="void attack",Default=0.1,Min=0.05,Max=2,Rounding=2,Suffix=" s"})
 rg:AddToggle("RageHud",{Text="status text",Default=true})
 do
--- ragebot rewritten from working Rivals desync + UseItem implementation
-local RG={
-util=nil,enum=nil,FC=nil,SC=nil,UseItem=nil,
-loaded=false,started=false,hud="ragebot: idle",
-lastFire=0,deflecting={},
-}
+-- ragebot (copied from the UE ragebot): fires UseItem at the closest enemy, optional void-spam phases
+local RG={util=nil,enum=nil,FC=nil,UseItem=nil,loaded=false,started=false,hud="ragebot: idle",heavyN=0,atkN=0,lastFire=0,phaseHide=false,phaseUntil=0}
 local function rgLoad()
 if RG.loaded then return true end
 if game.GameId~=6035872082 then return false,"only works in Rivals"end
@@ -2963,9 +2963,7 @@ local rs=game:GetService("ReplicatedStorage")
 RG.util=require(rs:WaitForChild("Modules",10):WaitForChild("Utility",10))
 RG.enum=require(rs.Modules:WaitForChild("EnumLibrary",10))
 local ps=LP:WaitForChild("PlayerScripts",10)
-local controllers=ps:WaitForChild("Controllers",10)
-RG.FC=require(controllers:WaitForChild("FighterController",10))
-pcall(function()RG.SC=require(controllers:WaitForChild("SpectateController",10))end)
+RG.FC=require(ps:WaitForChild("Controllers",10):WaitForChild("FighterController",10))
 RG.UseItem=rs:WaitForChild("Remotes",10):WaitForChild("Replication",10):WaitForChild("Fighter",10):WaitForChild("UseItem",10)
 end)
 if not ok or not(RG.util and RG.enum and RG.FC and RG.UseItem)then return false,tostring(err or"modules not found")end
@@ -2973,71 +2971,12 @@ RG.loaded=true
 return true
 end
 local function enc(cf)return RG.util:EncodeCFrame(cf)end
-local function slotNum()
-local mode=O("RageMode")or"gun"
-if mode=="knife"or mode=="melee"then return 3 end
-return(O("RageWeapon")=="secondary")and 2 or 1
-end
-local function equipPreferred()
-local lf=RG.FC and RG.FC.LocalFighter
-if not lf then return end
-local prefer=slotNum()
-pcall(function()lf:EquipItem(prefer)end)
-if T("RageSwap")then
-local item=lf.EquippedItem
-if not item then
-local alt=(prefer==1 and 2)or(prefer==2 and 1)or 3
-pcall(function()lf:EquipItem(alt)end)
-end
-end
-end
-local function updateDeflection()
-if not(RG.FC and RG.FC.Objects)then return end
-for _,fighterObj in pairs(RG.FC.Objects)do
-local player=fighterObj.Player
-if not player then continue end
-local alive=fighterObj.Entity and fighterObj.Entity:IsAlive()
-local spectating=false
-pcall(function()spectating=fighterObj:Get("IsSpectating")==true end)
-if not alive or spectating then
-RG.deflecting[player]=false
-continue
-end
-local equipped=fighterObj.EquippedItem
-local isKatana=equipped and equipped.ViewModel and equipped.ViewModel.Name=="Katana"
-local isDeflecting=false
-if isKatana and equipped then
-isDeflecting=(equipped._attack_cooldown and equipped._attack_cooldown>tick())or false
-end
-RG.deflecting[player]=isDeflecting
-end
-end
-local function isEnemy(player)
-if not player or player==LP then return false end
+local function isEnemy(plr)
+if not plr or plr==LP then return false end
 if not T("RageTeam")then return true end
--- duel / spectate team (same logic as the working ragebot)
-local duelResult
-pcall(function()
-if not(RG.SC and RG.SC.CurrentDuelSubject)then return end
-local duel=RG.SC.CurrentDuelSubject
-local localDueler=duel:GetDueler(LP)
-local localTeam=localDueler and localDueler:Get("TeamID")or nil
-if not(localTeam and duel.Duelers)then return end
-for _,dueler in pairs(duel.Duelers)do
-if dueler.Player==player then
-local team=dueler:Get("TeamID")
-duelResult=(team~=localTeam)
-return
-end
-end
-end)
-if duelResult~=nil then return duelResult end
-local pTeam=player:GetAttribute("TeamID")
-local lTeam=LP:GetAttribute("TeamID")
-if pTeam~=nil and lTeam~=nil then return pTeam~=lTeam end
-local ok,same=pcall(function()return player.Team and LP.Team and player.Team==LP.Team end)
+local ok,same=pcall(function()return plr.Team and LP.Team and plr.Team==LP.Team end)
 if ok and same then return false end
-local ch=player.Character
+local ch=plr.Character
 if ch and ch:GetAttribute("IsAlly")==true then return false end
 return true
 end
@@ -3045,119 +2984,157 @@ local function getHead(char)
 if not char then return nil end
 return char:FindFirstChild("PhysicalHitboxHead")or char:FindFirstChild("HitboxHead")or char:FindFirstChild("HitboxHeadSmall")or char:FindFirstChild("Head")
 end
-local function getRoot(char)
-return char and(char:FindFirstChild("HumanoidRootPart")or char:FindFirstChild("HRP"))
+local function getRoot(char)return char and(char:FindFirstChild("HumanoidRootPart")or char:FindFirstChild("HRP"))end
+local function isAlive(plr)
+local char=plr.Character
+if not char then return false end
+local hum=char:FindFirstChildOfClass("Humanoid")
+return hum~=nil and hum.Health>0
 end
-local function pickTarget()
-local myRoot=getRoot(LP.Character)
-if not myRoot then return nil,nil,nil end
-local bestP,bestR,bestH,bestD=nil,nil,nil,500
-for _,player in ipairs(Players:GetPlayers())do
-if not isEnemy(player)then continue end
-local pChar=player.Character
-if not pChar then continue end
-local pRoot=getRoot(pChar)
-local pHead=getHead(pChar)
-local pHum=pChar:FindFirstChildOfClass("Humanoid")
-if not(pRoot and pHead and pHum and pHum.Health>0)then continue end
-if pChar:FindFirstChildOfClass("ForceField")then continue end
-local dist=(myRoot.Position-pRoot.Position).Magnitude
-if dist<bestD then
-bestD=dist
-bestP,bestR,bestH=player,pRoot,pHead
-end
-end
-return bestP,bestR,bestH
-end
-local function hasKnifeViewModel(targetPlayer)
-if not targetPlayer then return false end
-local viewModels=Workspace:FindFirstChild("ViewModels")
-if not viewModels then return false end
-local targetName=targetPlayer.Name
-for _,model in ipairs(viewModels:GetChildren())do
-if model:IsA("Model")and string.find(model.Name,targetName,1,true)and string.find(model.Name,"Knife",1,true)then
-return true
+local function hasFF(char)
+if not char then return true end
+if char:FindFirstChildOfClass("ForceField")then return true end
+local ok,inv=pcall(function()
+if not RG.FC or not RG.FC.Objects then return false end
+local owner=Players:GetPlayerFromCharacter(char)
+for _,fo in pairs(RG.FC.Objects)do
+if fo.Player==owner then
+local d=fo.Data or(fo.Entity and fo.Entity.Data)
+if d and d.IsInvincible then return true end
 end
 end
 return false
+end)
+return ok and inv
 end
-local function desyncTo(targetPlayer,targetRoot,targetHead)
-if not(targetRoot and targetHead and LP.Character)then return nil end
+local function pickTarget()
 local myRoot=getRoot(LP.Character)
 if not myRoot then return nil end
-local desyncPos
-if hasKnifeViewModel(targetPlayer)then
-desyncPos=(targetRoot.CFrame*CFrame.new(0,6,0)).Position
-else
-desyncPos=(targetRoot.CFrame*CFrame.new(0,1,2)).Position
+local best,bestHead,bestRoot,bestDist
+bestDist=1e9
+for _,plr in ipairs(Players:GetPlayers())do
+if isEnemy(plr)and isAlive(plr)then
+local char=plr.Character
+local head,root=getHead(char),getRoot(char)
+if head and root and not hasFF(char)then
+local d=(root.Position-myRoot.Position).Magnitude
+if d<bestDist and d<2000 then bestDist=d best,bestHead,bestRoot=plr,head,root end
 end
-local desyncCF=CFrame.lookAt(desyncPos,targetHead.Position)
-local oldCF=myRoot.CFrame
-local oldVel=myRoot.AssemblyLinearVelocity
-local oldRot=myRoot.AssemblyAngularVelocity
-myRoot.CFrame=desyncCF
--- restore next render frame so client visuals stay mostly normal
+end
+end
+return best,bestHead,bestRoot
+end
+local function getItem()
+local lf=RG.FC.LocalFighter
+return lf and lf.EquippedItem
+end
+local function equipSlot(slot)
+pcall(function()if RG.FC.LocalFighter then RG.FC.LocalFighter:EquipItem(slot)end end)
+end
+local function ensureWeapon()
+local mode=O("RageMode")or"gun"
+local item=getItem()
+if mode=="knife"or mode=="melee"then
+equipSlot(3)
+return getItem()
+end
+local prefer=O("RageWeapon")=="secondary"and 2 or 1
+equipSlot(prefer)
+item=getItem()
+if not item and T("RageSwap")then
+equipSlot(prefer==1 and 2 or 1)
+item=getItem()
+end
+if not item then equipSlot(3)item=getItem()end
+return item
+end
+local function inVoidHide()
+if not T("RageVoid")then return false end
+local now=tick()
+if now>=RG.phaseUntil then
+RG.phaseHide=not RG.phaseHide
+RG.phaseUntil=now+(RG.phaseHide and(O("RageVoidHide")or 0.25)or(O("RageVoidAttack")or 0.1))
+end
+return RG.phaseHide
+end
+local function applyCF(cf)
 pcall(function()
-RunService:BindToRenderStep("__LukeRageRestore",Enum.RenderPriority.Camera.Value+1,function()
-if myRoot and myRoot.Parent then
-myRoot.CFrame=oldCF
-myRoot.AssemblyLinearVelocity=oldVel
-myRoot.AssemblyAngularVelocity=oldRot
+local hrp=getRoot(LP.Character)
+if hrp then
+hrp.CFrame=cf
+hrp.AssemblyLinearVelocity=Vector3.zero
+hrp.AssemblyAngularVelocity=Vector3.zero
 end
-pcall(function()RunService:UnbindFromRenderStep("__LukeRageRestore")end)
 end)
-end)
-return desyncCF
 end
-local function fireAt(item,desyncCF,targetHead,targetRoot)
-if not(item and targetHead)then return end
-local objectId
-pcall(function()objectId=item:Get("ObjectID")end)
-if not objectId then return end
-local originPos=desyncCF and desyncCF.Position or(targetRoot and targetRoot.Position)or targetHead.Position
-local targetPos=targetHead.Position
-local aimCF=CFrame.lookAt(originPos,targetPos)
-local targetCF=targetHead.CFrame
-local randomOffset=Vector3.new(
-(math.random()-0.5)*0.1,
-(math.random()-0.5)*0.1,
-(math.random()-0.5)*0.1
-)
-local aimedPos=targetPos+randomOffset
-local objSpaceHeadOffset=targetHead.CFrame:ToObjectSpace(CFrame.new(aimedPos))
+local function voidCF(fromPos)
+local y=-80-(math.random()*40)
+return CFrame.new(fromPos.X+math.random(-8,8),y,fromPos.Z+math.random(-8,8))
+end
+local function makeCamData(aimCF,targetPart)
 local z0,z1,z2,z3=utf8.char(0),utf8.char(1),utf8.char(2),utf8.char(3)
-local cameradata={
-[z1]={
-[z0]=enc(aimCF),
-[z1]=enc(targetCF),
-[z2]=targetHead,
-[z3]=enc(objSpaceHeadOffset),
-}
-}
-local shot
-pcall(function()shot=RG.enum:ToEnum("StartShooting")end)
-if not shot then return end
-pcall(function()
-RG.UseItem:FireServer(objectId,shot,cameradata,nil)
-end)
+local eps=aimCF+Vector3.one*0.01
+local micro=CFrame.new(math.random()*0.1,math.random()*0.1,math.random()*0.1)
+return{[z1]={[z0]=enc(aimCF),[z1]=enc(eps),[z2]=targetPart,[z3]=enc(micro)}}
 end
 local rgText
+local function setHud(txt)RG.hud=txt end
+local function fireKnife(item,head)
+RG.heavyN=RG.heavyN%3+1
+local enum=RG.enum
+local heavy=enum:ToEnum("HeavyAttack"..RG.heavyN)or enum:ToEnum("HeavyAttackAnimation"..RG.heavyN)or enum:ToEnum("HeavyAttack1")
+local atk=enum:ToEnum("Attack"..((RG.heavyN-1)%2+1))or enum:ToEnum("AttackAnimation1")or enum:ToEnum("Attack1")
+local aim=enum:ToEnum("StartAiming")
+local shot=enum:ToEnum("StartShooting")
+local objectId=item:Get("ObjectID")
+local backPos=head.Position-(head.CFrame.LookVector*0.5)+Vector3.new(0,0.25,0)
+local aimCF=CFrame.lookAt(backPos,head.Position)
+if not inVoidHide()then applyCF(aimCF)end
+local cam=makeCamData(aimCF,head)
+local z1,z2=utf8.char(1),utf8.char(2)
+for _=1,12 do
+pcall(function()RG.UseItem:FireServer(objectId,aim,{[z1]=cam[z1],[z2]=heavy},nil)end)
+pcall(function()RG.UseItem:FireServer(objectId,shot,{[z1]=cam[z1],[z2]=atk},nil)end)
+pcall(function()RG.UseItem:FireServer(objectId,shot,cam,nil)end)
+end
+end
+local function fireGun(item,head,root)
+local enum=RG.enum
+local shot=enum:ToEnum("StartShooting")
+local aim=enum:ToEnum("StartAiming")
+local objectId=item:Get("ObjectID")
+RG.atkN=RG.atkN%2+1
+local atk=enum:ToEnum("Attack"..RG.atkN)or enum:ToEnum("Attack1")or true
+local voidOn=T("RageVoid")
+local origin=root.Position+Vector3.new(0,3,0)
+local myRoot=getRoot(LP.Character)
+if myRoot and not voidOn then origin=myRoot.Position+Vector3.new(0,1.5,0)end
+local aimCF=CFrame.lookAt(origin,head.Position)
+if voidOn and not inVoidHide()then
+applyCF(CFrame.lookAt(head.Position+Vector3.new(0,3,0),head.Position))
+elseif voidOn and inVoidHide()then
+applyCF(voidCF(myRoot and myRoot.Position or origin))
+setHud("void spamming...")
+return
+end
+local cam=makeCamData(aimCF,head)
+local z1,z2=utf8.char(1),utf8.char(2)
+pcall(function()RG.UseItem:FireServer(objectId,aim,cam,nil)end)
+for _=1,(O("RageAttempts")or 2)do
+pcall(function()RG.UseItem:FireServer(objectId,shot,{[z1]=cam[z1],[z2]=atk},nil)end)
+pcall(function()RG.UseItem:FireServer(objectId,shot,cam,nil)end)
+end
+end
 local function rgStart()
 if RG.started then return end
 RG.started=true
 pcall(function()
-if Drawing and Drawing.new then
 rgText=Drawing.new("Text")
 rgText.Size=18 rgText.Center=true rgText.Outline=true
 rgText.Color=Color3.fromRGB(255,80,80)
 rgText.Visible=false
-end
 end)
-onCleanup(function()
-if rgText then pcall(function()rgText:Remove()end)end
-pcall(function()RunService:UnbindFromRenderStep("__LukeRageRestore")end)
-end)
-bind(Players.PlayerRemoving,function(p)RG.deflecting[p]=nil end)
+onCleanup(function()if rgText then pcall(function()rgText:Remove()end)end end)
 bind(RunService.RenderStepped,function()
 if rgText then
 local show=T("RageOn")and T("RageHud")
@@ -3168,52 +3145,47 @@ rgText.Position=Vector2.new(Camera.ViewportSize.X/2,80)
 end
 end
 end)
--- keep preferred weapon equipped
 task.spawn(function()
 while not U.dead do
-if T("RageOn")and RG.loaded then pcall(equipPreferred)end
-task.wait(1)
-end
-end)
--- main loop (Heartbeat like the working script)
-bind(RunService.Heartbeat,function()
-if U.dead or not T("RageOn")or not RG.loaded then
-if RG.hud~="ragebot: idle"then RG.hud="ragebot: idle"end
-return
-end
-updateDeflection()
-local targetPlayer,targetRoot,targetHead=pickTarget()
-local desyncCF=nil
-if targetRoot and targetHead then
-desyncCF=desyncTo(targetPlayer,targetRoot,targetHead)
-end
-if not targetPlayer or not targetHead or not targetRoot then
+if not T("RageOn")then
 RG.hud="ragebot: idle"
-return
+task.wait(0.15)
+continue
 end
-if RG.deflecting[targetPlayer]then
-RG.hud="waiting (deflect)"
-return
+local target,head,root=pickTarget()
+if not target or not head then
+RG.hud="ragebot: idle"
+if T("RageVoid")and inVoidHide()then
+local myRoot=getRoot(LP.Character)
+if myRoot then applyCF(voidCF(myRoot.Position))end
+RG.hud="void spamming..."
 end
-local lf=RG.FC.LocalFighter
-if not lf then return end
-local item=lf.EquippedItem
+task.wait(0.05)
+continue
+end
+local item=ensureWeapon()
 if not item then
-RG.hud="no weapon"
-return
+RG.hud="invalid weapons for ragebot"
+task.wait(0.1)
+continue
 end
-local rate=(O("RageRate")or 1)/1000
-if tick()-RG.lastFire<rate then return end
+local rate=(O("RageRate")or 8)/1000
+if tick()-RG.lastFire<rate then task.wait(0.01)continue end
 RG.lastFire=tick()
-fireAt(item,desyncCF,targetHead,targetRoot)
-RG.hud="killing @"..targetPlayer.Name
+local mode=O("RageMode")or"gun"
+if mode=="knife"then
+fireKnife(item,head)
+RG.hud="backstabbing @"..target.Name
+else
+fireGun(item,head,root)
+if not(T("RageVoid")and inVoidHide())then RG.hud="killing @"..target.Name end
+end
+task.wait(rate)
+end
 end)
 end
 Toggles.RageOn:OnChanged(function()
-if not Toggles.RageOn.Value then
-RG.hud="ragebot: idle"
-return
-end
+if not Toggles.RageOn.Value then return end
 local ok,err=rgLoad()
 if not ok then
 pcall(function()Library:Notify("Ragebot: "..tostring(err),5)end)
@@ -3221,10 +3193,8 @@ pcall(function()Toggles.RageOn:SetValue(false)end)
 return
 end
 rgStart()
-pcall(equipPreferred)
 end)
 end
-
 local tb=Tabs.Combat:AddRightGroupbox("triggerbot")
 tb:AddToggle("Trigger",{Text="enable triggerbot",Default=false})
 tb:AddSlider("TrigDelay",{Text="reaction delay",Default=220,Min=0,Max=600,Rounding=0,Suffix=" ms",Tooltip="Time the target has to stay on your crosshair before it shoots"})
@@ -3536,6 +3506,7 @@ do
 local u=Tabs.Settings:AddRightGroupbox("game utilities")
 u:AddButton({Text="rejoin server",Func=function()F.rejoin()end})
 u:AddButton({Text="server hop",Func=function()F.hop()end})
+u:AddButton({Text="performance report",Func=function()U.profile(10)end})
 u:AddToggle("AutoExecute",{Text="auto execute",Default=false,Tooltip="Runs this script automatically when you join a game. Needs the script saved as 'Luke Enhancements.txt' in your executor workspace folder.",Callback=function(v)if F.autoExec then F.autoExec(v)end end})
 u:AddButton({Text="unload",Func=function()F.unload()end})
 local m=Tabs.Settings:AddLeftGroupbox("menu")
@@ -7633,45 +7604,6 @@ local nsStarted=false
 local nsCache,nsCacheT=nil,0
 local nsLast=setmetatable({},{__mode="k"})
 local nsOrig=setmetatable({},{__mode="k"})
--- mapa de reemplazos: nombre real -> nombre spoof (cache corto)
-local function nsMap()
-if nsCache and(os.clock()-nsCacheT)<0.35 then return nsCache end
-local m={}
-local function add(from,to)
-if type(from)~="string"or from==""or type(to)~="string"or to==""then return end
-if from:lower()==to:lower()then return end
-m[#m+1]={from,to}
-end
-if T("NSUserOn")then
-local u=O("NSUser")
-if type(u)=="string"and u~=""then
-add(LP.Name,u)
--- tambien si la UI muestra el display name del local
-if LP.DisplayName and LP.DisplayName~=LP.Name then add(LP.DisplayName,u)end
-end
-end
-if T("NSLocalOn")then
-local d=O("NSLocal")
-if type(d)=="string"and d~=""then
-add(LP.DisplayName,d)
--- si solo spoofean display, el username real sigue apareciendo en algunos sitios
-if not T("NSUserOn")or(O("NSUser")or"")==""then add(LP.Name,d)end
-end
-end
-if T("NSOtherOn")then
-local o=O("NSOther")
-if type(o)=="string"and o~=""then
-for _,p in ipairs(Players:GetPlayers())do
-if p~=LP then
-add(p.Name,o)
-if p.DisplayName and p.DisplayName~=p.Name then add(p.DisplayName,o)end
-end
-end
-end
-end
-nsCache,nsCacheT=m,os.clock()
-return m
-end
 -- reemplazo sin distinguir mayusculas (la UI muchas veces muestra el nombre en MAYUSCULAS) y en una sola pasada,
 -- asi un nombre falso que contenga el real no se vuelve a reemplazar en bucle
 local function nsReplace(text,m)
@@ -7765,19 +7697,6 @@ roots[#roots+1]=workspace
 roots[#roots+1]=game:GetService("Lighting")
 pcall(function()roots[#roots+1]=game:GetService("ReplicatedStorage")end)
 pcall(function()roots[#roots+1]=game:GetService("StarterGui")end)
-pcall(function()roots[#roots+1]=Players end)
-pcall(function()
-local tcs=game:GetService("TextChatService")
-if tcs then roots[#roots+1]=tcs end
-end)
-pcall(function()
-local teams=game:GetService("Teams")
-if teams then roots[#roots+1]=teams end
-end)
-pcall(function()
-local sg=game:GetService("StarterPlayer")
-if sg then roots[#roots+1]=sg end
-end)
 for _,r in ipairs(roots)do
 task.spawn(function()
 local ok,list=pcall(function()return r:GetDescendants()end)
@@ -7830,18 +7749,12 @@ for _,p in ipairs(Players:GetPlayers())do if p~=LP then setName(p,p.DisplayName)
 end
 F.nsStart()
 if F.nsStarted()then
--- rescan more often so names appear in new UI (scoreboard, killfeed, menus, etc.)
-if os.clock()-(F.nsLastScan or 0)>1.2 then F.nsLastScan=os.clock()F.nsSig=""end
+if os.clock()-(F.nsLastScan or 0)>3 then F.nsLastScan=os.clock()F.nsSig=""end
 F.nsClear()
 local parts={}
 for _,pr in ipairs(F.nsMap())do parts[#parts+1]=pr[1].."="..pr[2]end
 local sig=table.concat(parts,"|")
 if sig~=F.nsSig then F.nsSig=sig;F.nsRescan()end
--- force a light rescan periodically even if map unchanged (new labels appear)
-if os.clock()-(F.nsForceScan or 0)>2.5 then
-F.nsForceScan=os.clock()
-F.nsRescan()
-end
 end
 end
 local spam={last=0,idx=0}
