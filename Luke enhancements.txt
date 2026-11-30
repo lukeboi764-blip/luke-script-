@@ -166,19 +166,32 @@ notifyHost=create("Frame",{BackgroundTransparency=1,Position=UDim2.fromOffset(10
 create("UIListLayout",{Padding=UDim.new(0,4),SortOrder=Enum.SortOrder.LayoutOrder},notifyHost)
 local panel,activeWindow,connections=nil,nil,{}
 do
-local SWAP_LABEL=false -- true = button says "Close" while the menu is open
+local SWAP_LABEL=true -- button says Close while menu is open
 local OUTLINE_C=Color3.fromRGB(50,50,50)
-local openBtn=create("Frame",{Name="OpenMenuButton",BackgroundColor3=Color3.fromRGB(15,15,15),BackgroundTransparency=0.6,BorderColor3=Color3.fromRGB(0,0,0),BorderSizePixel=1,
-Position=UDim2.new(0.5,0,0,GuiService:GetGuiInset().Y-30),AnchorPoint=Vector2.new(0.5,0),Size=UDim2.fromOffset(50,50),ZIndex=5},gui)
-corner(openBtn,10)
-local openInner=create("Frame",{BackgroundColor3=Color3.fromRGB(20,20,20),BackgroundTransparency=0.6,BorderColor3=OUTLINE_C,BorderMode=Enum.BorderMode.Inset,BorderSizePixel=1,Size=UDim2.fromScale(1,1),ZIndex=6},openBtn)
-corner(openInner,9)
-local openText=create("TextButton",{AutoButtonColor=false,BackgroundTransparency=1,BorderSizePixel=0,Font=Enum.Font.Ubuntu,Size=UDim2.fromScale(1,1),Text="Open",TextColor3=Color3.fromRGB(255,255,255),TextSize=14,TextXAlignment=Enum.TextXAlignment.Center,TextYAlignment=Enum.TextYAlignment.Center,TextStrokeTransparency=0.5,ZIndex=7},openInner)
-openText.Activated:Connect(function()
-if activeWindow then activeWindow.Visible=not activeWindow.Visible end
+local btnSize=isMobile and 64 or 50
+local openBtn=create("Frame",{Name="OpenMenuButton",BackgroundColor3=Color3.fromRGB(15,15,15),BackgroundTransparency=0.35,BorderColor3=Color3.fromRGB(0,0,0),BorderSizePixel=1,
+Position=UDim2.new(0.5,0,0,GuiService:GetGuiInset().Y+8),AnchorPoint=Vector2.new(0.5,0),Size=UDim2.fromOffset(btnSize,btnSize),ZIndex=5000},gui)
+corner(openBtn,12)
+local openInner=create("Frame",{BackgroundColor3=Color3.fromRGB(20,20,20),BackgroundTransparency=0.35,BorderColor3=OUTLINE_C,BorderMode=Enum.BorderMode.Inset,BorderSizePixel=1,Size=UDim2.fromScale(1,1),ZIndex=5001},openBtn)
+corner(openInner,11)
+local openText=create("TextButton",{AutoButtonColor=false,BackgroundTransparency=1,BorderSizePixel=0,Font=Enum.Font.Ubuntu,Size=UDim2.fromScale(1,1),Text="Open",TextColor3=Color3.fromRGB(255,255,255),TextSize=isMobile and 16 or 14,TextXAlignment=Enum.TextXAlignment.Center,TextYAlignment=Enum.TextYAlignment.Center,TextStrokeTransparency=0.5,ZIndex=5002},openInner)
+local function toggleMenu()
+-- prefer main menu window when it exists
+local win=mainWin or activeWindow
+if not win then return end
+win.Visible=not win.Visible
+activeWindow=win
+end
+openText.Activated:Connect(toggleMenu)
+-- also accept direct touch on the frame (some mobile executors)
+openBtn.InputBegan:Connect(function(input)
+if input.UserInputType==Enum.UserInputType.Touch or input.UserInputType==Enum.UserInputType.MouseButton1 then
+toggleMenu()
+end
 end)
 table.insert(connections,game:GetService("RunService").Heartbeat:Connect(function()
-openText.Text=(SWAP_LABEL and activeWindow and activeWindow.Visible)and"Close"or"Open"
+local win=mainWin or activeWindow
+openText.Text=(SWAP_LABEL and win and win.Visible)and"Close"or"Open"
 end))
 end
 local list,overPlaceList,overPlaceRow,listening,placeValue
@@ -392,7 +405,8 @@ end
 do
 local TweenService=game:GetService("TweenService")
 local MW,MH,COL_W,ROW_HT,GAP,ROW_RADIUS,TAB_W=637,550,300,30,5,2,126
-local MAIN_SCALE=1.1
+local MAIN_SCALE=1.28
+local mainUIScale=nil
 if isMobile then
 local vp=(workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize)or Vector2.new(850,400)
 local target=math.clamp(math.min(vp.X*0.8/MW,vp.Y*0.85/MH),0.63,1.3)
@@ -1415,7 +1429,7 @@ Name="MainMenu",Size=UDim2.fromOffset(MW,MH),
 Position=UDim2.fromOffset(math.floor((vp.X-MW*MAIN_SCALE*SCALE)/2),math.floor((vp.Y-MH*MAIN_SCALE*SCALE)/2)),
 BackgroundColor3=M.Panel,BorderSizePixel=0,
 },gui)
-create("UIScale",{Scale=SCALE*MAIN_SCALE},win)
+mainUIScale=create("UIScale",{Scale=SCALE*MAIN_SCALE},win)
 local header=create("Frame",{Name="Header",BackgroundTransparency=1,Size=UDim2.fromOffset(MW,58)},win)
 makeDraggable(header,win)
 drawPixelText(header,TITLE,2.5,3,14,17)
@@ -2940,21 +2954,21 @@ rv:AddToggle("AimFOVSpin",{Text="moving rotation",Default=false})
 rv:AddSlider("AimFOVRadius",{Text="radius",Default=100,Min=0,Max=1000,Rounding=0,Suffix=" px"})
 rv:AddSlider("AimSmoothing",{Text="smoothing",Default=100,Min=1,Max=100,Rounding=0,Suffix="%"})
 local rg=Tabs.Ragebot:AddLeftGroupbox("ragebot")
-rg:AddToggle("RageOn",{Text="enabled",Default=false,Tooltip="Rivals only. Fires the item remotes straight at the closest enemy"})
+rg:AddToggle("RageOn",{Text="enabled",Default=false,Tooltip="Rivals only. Desync + UseItem ragebot (closest enemy)"})
 :AddKeyPicker("RageKey",{Default="RightAlt",Mode="Toggle",Text="ragebot",SyncToggleState=true})
 rg:AddDropdown("RageMode",{Text="mode",Values={"gun","knife","melee"},Default="gun"})
 rg:AddDropdown("RageWeapon",{Text="preferred weapon",Values={"primary","secondary"},Default="primary"})
 rg:AddToggle("RageTeam",{Text="team check",Default=true})
 rg:AddToggle("RageSwap",{Text="swap when empty",Default=true})
-rg:AddSlider("RageAttempts",{Text="shoot attempts",Default=2,Min=1,Max=4,Rounding=0})
-rg:AddSlider("RageRate",{Text="fire rate delay",Default=8,Min=0,Max=250,Rounding=0,Suffix=" ms"})
-rg:AddToggle("RageVoid",{Text="void spam",Default=false})
-rg:AddSlider("RageVoidHide",{Text="void hide",Default=0.25,Min=0.05,Max=2,Rounding=2,Suffix=" s"})
-rg:AddSlider("RageVoidAttack",{Text="void attack",Default=0.1,Min=0.05,Max=2,Rounding=2,Suffix=" s"})
+rg:AddSlider("RageRate",{Text="fire rate delay",Default=1,Min=0,Max=250,Rounding=0,Suffix=" ms"})
 rg:AddToggle("RageHud",{Text="status text",Default=true})
 do
--- ragebot (copied from the UE ragebot): fires UseItem at the closest enemy, optional void-spam phases
-local RG={util=nil,enum=nil,FC=nil,UseItem=nil,loaded=false,started=false,hud="ragebot: idle",heavyN=0,atkN=0,lastFire=0,phaseHide=false,phaseUntil=0}
+-- ragebot rewritten from working Rivals desync + UseItem implementation
+local RG={
+util=nil,enum=nil,FC=nil,SC=nil,UseItem=nil,
+loaded=false,started=false,hud="ragebot: idle",
+lastFire=0,deflecting={},
+}
 local function rgLoad()
 if RG.loaded then return true end
 if game.GameId~=6035872082 then return false,"only works in Rivals"end
@@ -2963,7 +2977,9 @@ local rs=game:GetService("ReplicatedStorage")
 RG.util=require(rs:WaitForChild("Modules",10):WaitForChild("Utility",10))
 RG.enum=require(rs.Modules:WaitForChild("EnumLibrary",10))
 local ps=LP:WaitForChild("PlayerScripts",10)
-RG.FC=require(ps:WaitForChild("Controllers",10):WaitForChild("FighterController",10))
+local controllers=ps:WaitForChild("Controllers",10)
+RG.FC=require(controllers:WaitForChild("FighterController",10))
+pcall(function()RG.SC=require(controllers:WaitForChild("SpectateController",10))end)
 RG.UseItem=rs:WaitForChild("Remotes",10):WaitForChild("Replication",10):WaitForChild("Fighter",10):WaitForChild("UseItem",10)
 end)
 if not ok or not(RG.util and RG.enum and RG.FC and RG.UseItem)then return false,tostring(err or"modules not found")end
@@ -2971,12 +2987,71 @@ RG.loaded=true
 return true
 end
 local function enc(cf)return RG.util:EncodeCFrame(cf)end
-local function isEnemy(plr)
-if not plr or plr==LP then return false end
+local function slotNum()
+local mode=O("RageMode")or"gun"
+if mode=="knife"or mode=="melee"then return 3 end
+return(O("RageWeapon")=="secondary")and 2 or 1
+end
+local function equipPreferred()
+local lf=RG.FC and RG.FC.LocalFighter
+if not lf then return end
+local prefer=slotNum()
+pcall(function()lf:EquipItem(prefer)end)
+if T("RageSwap")then
+local item=lf.EquippedItem
+if not item then
+local alt=(prefer==1 and 2)or(prefer==2 and 1)or 3
+pcall(function()lf:EquipItem(alt)end)
+end
+end
+end
+local function updateDeflection()
+if not(RG.FC and RG.FC.Objects)then return end
+for _,fighterObj in pairs(RG.FC.Objects)do
+local player=fighterObj.Player
+if not player then continue end
+local alive=fighterObj.Entity and fighterObj.Entity:IsAlive()
+local spectating=false
+pcall(function()spectating=fighterObj:Get("IsSpectating")==true end)
+if not alive or spectating then
+RG.deflecting[player]=false
+continue
+end
+local equipped=fighterObj.EquippedItem
+local isKatana=equipped and equipped.ViewModel and equipped.ViewModel.Name=="Katana"
+local isDeflecting=false
+if isKatana and equipped then
+isDeflecting=(equipped._attack_cooldown and equipped._attack_cooldown>tick())or false
+end
+RG.deflecting[player]=isDeflecting
+end
+end
+local function isEnemy(player)
+if not player or player==LP then return false end
 if not T("RageTeam")then return true end
-local ok,same=pcall(function()return plr.Team and LP.Team and plr.Team==LP.Team end)
+-- duel / spectate team (same logic as the working ragebot)
+local duelResult
+pcall(function()
+if not(RG.SC and RG.SC.CurrentDuelSubject)then return end
+local duel=RG.SC.CurrentDuelSubject
+local localDueler=duel:GetDueler(LP)
+local localTeam=localDueler and localDueler:Get("TeamID")or nil
+if not(localTeam and duel.Duelers)then return end
+for _,dueler in pairs(duel.Duelers)do
+if dueler.Player==player then
+local team=dueler:Get("TeamID")
+duelResult=(team~=localTeam)
+return
+end
+end
+end)
+if duelResult~=nil then return duelResult end
+local pTeam=player:GetAttribute("TeamID")
+local lTeam=LP:GetAttribute("TeamID")
+if pTeam~=nil and lTeam~=nil then return pTeam~=lTeam end
+local ok,same=pcall(function()return player.Team and LP.Team and player.Team==LP.Team end)
 if ok and same then return false end
-local ch=plr.Character
+local ch=player.Character
 if ch and ch:GetAttribute("IsAlly")==true then return false end
 return true
 end
@@ -2984,157 +3059,119 @@ local function getHead(char)
 if not char then return nil end
 return char:FindFirstChild("PhysicalHitboxHead")or char:FindFirstChild("HitboxHead")or char:FindFirstChild("HitboxHeadSmall")or char:FindFirstChild("Head")
 end
-local function getRoot(char)return char and(char:FindFirstChild("HumanoidRootPart")or char:FindFirstChild("HRP"))end
-local function isAlive(plr)
-local char=plr.Character
-if not char then return false end
-local hum=char:FindFirstChildOfClass("Humanoid")
-return hum~=nil and hum.Health>0
-end
-local function hasFF(char)
-if not char then return true end
-if char:FindFirstChildOfClass("ForceField")then return true end
-local ok,inv=pcall(function()
-if not RG.FC or not RG.FC.Objects then return false end
-local owner=Players:GetPlayerFromCharacter(char)
-for _,fo in pairs(RG.FC.Objects)do
-if fo.Player==owner then
-local d=fo.Data or(fo.Entity and fo.Entity.Data)
-if d and d.IsInvincible then return true end
-end
-end
-return false
-end)
-return ok and inv
+local function getRoot(char)
+return char and(char:FindFirstChild("HumanoidRootPart")or char:FindFirstChild("HRP"))
 end
 local function pickTarget()
 local myRoot=getRoot(LP.Character)
+if not myRoot then return nil,nil,nil end
+local bestP,bestR,bestH,bestD=nil,nil,nil,500
+for _,player in ipairs(Players:GetPlayers())do
+if not isEnemy(player)then continue end
+local pChar=player.Character
+if not pChar then continue end
+local pRoot=getRoot(pChar)
+local pHead=getHead(pChar)
+local pHum=pChar:FindFirstChildOfClass("Humanoid")
+if not(pRoot and pHead and pHum and pHum.Health>0)then continue end
+if pChar:FindFirstChildOfClass("ForceField")then continue end
+local dist=(myRoot.Position-pRoot.Position).Magnitude
+if dist<bestD then
+bestD=dist
+bestP,bestR,bestH=player,pRoot,pHead
+end
+end
+return bestP,bestR,bestH
+end
+local function hasKnifeViewModel(targetPlayer)
+if not targetPlayer then return false end
+local viewModels=Workspace:FindFirstChild("ViewModels")
+if not viewModels then return false end
+local targetName=targetPlayer.Name
+for _,model in ipairs(viewModels:GetChildren())do
+if model:IsA("Model")and string.find(model.Name,targetName,1,true)and string.find(model.Name,"Knife",1,true)then
+return true
+end
+end
+return false
+end
+local function desyncTo(targetPlayer,targetRoot,targetHead)
+if not(targetRoot and targetHead and LP.Character)then return nil end
+local myRoot=getRoot(LP.Character)
 if not myRoot then return nil end
-local best,bestHead,bestRoot,bestDist
-bestDist=1e9
-for _,plr in ipairs(Players:GetPlayers())do
-if isEnemy(plr)and isAlive(plr)then
-local char=plr.Character
-local head,root=getHead(char),getRoot(char)
-if head and root and not hasFF(char)then
-local d=(root.Position-myRoot.Position).Magnitude
-if d<bestDist and d<2000 then bestDist=d best,bestHead,bestRoot=plr,head,root end
+local desyncPos
+if hasKnifeViewModel(targetPlayer)then
+desyncPos=(targetRoot.CFrame*CFrame.new(0,6,0)).Position
+else
+desyncPos=(targetRoot.CFrame*CFrame.new(0,1,2)).Position
 end
-end
-end
-return best,bestHead,bestRoot
-end
-local function getItem()
-local lf=RG.FC.LocalFighter
-return lf and lf.EquippedItem
-end
-local function equipSlot(slot)
-pcall(function()if RG.FC.LocalFighter then RG.FC.LocalFighter:EquipItem(slot)end end)
-end
-local function ensureWeapon()
-local mode=O("RageMode")or"gun"
-local item=getItem()
-if mode=="knife"or mode=="melee"then
-equipSlot(3)
-return getItem()
-end
-local prefer=O("RageWeapon")=="secondary"and 2 or 1
-equipSlot(prefer)
-item=getItem()
-if not item and T("RageSwap")then
-equipSlot(prefer==1 and 2 or 1)
-item=getItem()
-end
-if not item then equipSlot(3)item=getItem()end
-return item
-end
-local function inVoidHide()
-if not T("RageVoid")then return false end
-local now=tick()
-if now>=RG.phaseUntil then
-RG.phaseHide=not RG.phaseHide
-RG.phaseUntil=now+(RG.phaseHide and(O("RageVoidHide")or 0.25)or(O("RageVoidAttack")or 0.1))
-end
-return RG.phaseHide
-end
-local function applyCF(cf)
+local desyncCF=CFrame.lookAt(desyncPos,targetHead.Position)
+local oldCF=myRoot.CFrame
+local oldVel=myRoot.AssemblyLinearVelocity
+local oldRot=myRoot.AssemblyAngularVelocity
+myRoot.CFrame=desyncCF
+-- restore next render frame so client visuals stay mostly normal
 pcall(function()
-local hrp=getRoot(LP.Character)
-if hrp then
-hrp.CFrame=cf
-hrp.AssemblyLinearVelocity=Vector3.zero
-hrp.AssemblyAngularVelocity=Vector3.zero
+RunService:BindToRenderStep("__LukeRageRestore",Enum.RenderPriority.Camera.Value+1,function()
+if myRoot and myRoot.Parent then
+myRoot.CFrame=oldCF
+myRoot.AssemblyLinearVelocity=oldVel
+myRoot.AssemblyAngularVelocity=oldRot
 end
+pcall(function()RunService:UnbindFromRenderStep("__LukeRageRestore")end)
+end)
+end)
+return desyncCF
+end
+local function fireAt(item,desyncCF,targetHead,targetRoot)
+if not(item and targetHead)then return end
+local objectId
+pcall(function()objectId=item:Get("ObjectID")end)
+if not objectId then return end
+local originPos=desyncCF and desyncCF.Position or(targetRoot and targetRoot.Position)or targetHead.Position
+local targetPos=targetHead.Position
+local aimCF=CFrame.lookAt(originPos,targetPos)
+local targetCF=targetHead.CFrame
+local randomOffset=Vector3.new(
+(math.random()-0.5)*0.1,
+(math.random()-0.5)*0.1,
+(math.random()-0.5)*0.1
+)
+local aimedPos=targetPos+randomOffset
+local objSpaceHeadOffset=targetHead.CFrame:ToObjectSpace(CFrame.new(aimedPos))
+local z0,z1,z2,z3=utf8.char(0),utf8.char(1),utf8.char(2),utf8.char(3)
+local cameradata={
+[z1]={
+[z0]=enc(aimCF),
+[z1]=enc(targetCF),
+[z2]=targetHead,
+[z3]=enc(objSpaceHeadOffset),
+}
+}
+local shot
+pcall(function()shot=RG.enum:ToEnum("StartShooting")end)
+if not shot then return end
+pcall(function()
+RG.UseItem:FireServer(objectId,shot,cameradata,nil)
 end)
 end
-local function voidCF(fromPos)
-local y=-80-(math.random()*40)
-return CFrame.new(fromPos.X+math.random(-8,8),y,fromPos.Z+math.random(-8,8))
-end
-local function makeCamData(aimCF,targetPart)
-local z0,z1,z2,z3=utf8.char(0),utf8.char(1),utf8.char(2),utf8.char(3)
-local eps=aimCF+Vector3.one*0.01
-local micro=CFrame.new(math.random()*0.1,math.random()*0.1,math.random()*0.1)
-return{[z1]={[z0]=enc(aimCF),[z1]=enc(eps),[z2]=targetPart,[z3]=enc(micro)}}
-end
 local rgText
-local function setHud(txt)RG.hud=txt end
-local function fireKnife(item,head)
-RG.heavyN=RG.heavyN%3+1
-local enum=RG.enum
-local heavy=enum:ToEnum("HeavyAttack"..RG.heavyN)or enum:ToEnum("HeavyAttackAnimation"..RG.heavyN)or enum:ToEnum("HeavyAttack1")
-local atk=enum:ToEnum("Attack"..((RG.heavyN-1)%2+1))or enum:ToEnum("AttackAnimation1")or enum:ToEnum("Attack1")
-local aim=enum:ToEnum("StartAiming")
-local shot=enum:ToEnum("StartShooting")
-local objectId=item:Get("ObjectID")
-local backPos=head.Position-(head.CFrame.LookVector*0.5)+Vector3.new(0,0.25,0)
-local aimCF=CFrame.lookAt(backPos,head.Position)
-if not inVoidHide()then applyCF(aimCF)end
-local cam=makeCamData(aimCF,head)
-local z1,z2=utf8.char(1),utf8.char(2)
-for _=1,12 do
-pcall(function()RG.UseItem:FireServer(objectId,aim,{[z1]=cam[z1],[z2]=heavy},nil)end)
-pcall(function()RG.UseItem:FireServer(objectId,shot,{[z1]=cam[z1],[z2]=atk},nil)end)
-pcall(function()RG.UseItem:FireServer(objectId,shot,cam,nil)end)
-end
-end
-local function fireGun(item,head,root)
-local enum=RG.enum
-local shot=enum:ToEnum("StartShooting")
-local aim=enum:ToEnum("StartAiming")
-local objectId=item:Get("ObjectID")
-RG.atkN=RG.atkN%2+1
-local atk=enum:ToEnum("Attack"..RG.atkN)or enum:ToEnum("Attack1")or true
-local voidOn=T("RageVoid")
-local origin=root.Position+Vector3.new(0,3,0)
-local myRoot=getRoot(LP.Character)
-if myRoot and not voidOn then origin=myRoot.Position+Vector3.new(0,1.5,0)end
-local aimCF=CFrame.lookAt(origin,head.Position)
-if voidOn and not inVoidHide()then
-applyCF(CFrame.lookAt(head.Position+Vector3.new(0,3,0),head.Position))
-elseif voidOn and inVoidHide()then
-applyCF(voidCF(myRoot and myRoot.Position or origin))
-setHud("void spamming...")
-return
-end
-local cam=makeCamData(aimCF,head)
-local z1,z2=utf8.char(1),utf8.char(2)
-pcall(function()RG.UseItem:FireServer(objectId,aim,cam,nil)end)
-for _=1,(O("RageAttempts")or 2)do
-pcall(function()RG.UseItem:FireServer(objectId,shot,{[z1]=cam[z1],[z2]=atk},nil)end)
-pcall(function()RG.UseItem:FireServer(objectId,shot,cam,nil)end)
-end
-end
 local function rgStart()
 if RG.started then return end
 RG.started=true
 pcall(function()
+if Drawing and Drawing.new then
 rgText=Drawing.new("Text")
 rgText.Size=18 rgText.Center=true rgText.Outline=true
 rgText.Color=Color3.fromRGB(255,80,80)
 rgText.Visible=false
+end
 end)
-onCleanup(function()if rgText then pcall(function()rgText:Remove()end)end end)
+onCleanup(function()
+if rgText then pcall(function()rgText:Remove()end)end
+pcall(function()RunService:UnbindFromRenderStep("__LukeRageRestore")end)
+end)
+bind(Players.PlayerRemoving,function(p)RG.deflecting[p]=nil end)
 bind(RunService.RenderStepped,function()
 if rgText then
 local show=T("RageOn")and T("RageHud")
@@ -3145,47 +3182,52 @@ rgText.Position=Vector2.new(Camera.ViewportSize.X/2,80)
 end
 end
 end)
+-- keep preferred weapon equipped
 task.spawn(function()
 while not U.dead do
-if not T("RageOn")then
+if T("RageOn")and RG.loaded then pcall(equipPreferred)end
+task.wait(1)
+end
+end)
+-- main loop (Heartbeat like the working script)
+bind(RunService.Heartbeat,function()
+if U.dead or not T("RageOn")or not RG.loaded then
+if RG.hud~="ragebot: idle"then RG.hud="ragebot: idle"end
+return
+end
+updateDeflection()
+local targetPlayer,targetRoot,targetHead=pickTarget()
+local desyncCF=nil
+if targetRoot and targetHead then
+desyncCF=desyncTo(targetPlayer,targetRoot,targetHead)
+end
+if not targetPlayer or not targetHead or not targetRoot then
 RG.hud="ragebot: idle"
-task.wait(0.15)
-continue
+return
 end
-local target,head,root=pickTarget()
-if not target or not head then
-RG.hud="ragebot: idle"
-if T("RageVoid")and inVoidHide()then
-local myRoot=getRoot(LP.Character)
-if myRoot then applyCF(voidCF(myRoot.Position))end
-RG.hud="void spamming..."
+if RG.deflecting[targetPlayer]then
+RG.hud="waiting (deflect)"
+return
 end
-task.wait(0.05)
-continue
-end
-local item=ensureWeapon()
+local lf=RG.FC.LocalFighter
+if not lf then return end
+local item=lf.EquippedItem
 if not item then
-RG.hud="invalid weapons for ragebot"
-task.wait(0.1)
-continue
+RG.hud="no weapon"
+return
 end
-local rate=(O("RageRate")or 8)/1000
-if tick()-RG.lastFire<rate then task.wait(0.01)continue end
+local rate=(O("RageRate")or 1)/1000
+if tick()-RG.lastFire<rate then return end
 RG.lastFire=tick()
-local mode=O("RageMode")or"gun"
-if mode=="knife"then
-fireKnife(item,head)
-RG.hud="backstabbing @"..target.Name
-else
-fireGun(item,head,root)
-if not(T("RageVoid")and inVoidHide())then RG.hud="killing @"..target.Name end
-end
-task.wait(rate)
-end
+fireAt(item,desyncCF,targetHead,targetRoot)
+RG.hud="killing @"..targetPlayer.Name
 end)
 end
 Toggles.RageOn:OnChanged(function()
-if not Toggles.RageOn.Value then return end
+if not Toggles.RageOn.Value then
+RG.hud="ragebot: idle"
+return
+end
 local ok,err=rgLoad()
 if not ok then
 pcall(function()Library:Notify("Ragebot: "..tostring(err),5)end)
@@ -3193,8 +3235,10 @@ pcall(function()Toggles.RageOn:SetValue(false)end)
 return
 end
 rgStart()
+pcall(equipPreferred)
 end)
 end
+
 local tb=Tabs.Combat:AddRightGroupbox("triggerbot")
 tb:AddToggle("Trigger",{Text="enable triggerbot",Default=false})
 tb:AddSlider("TrigDelay",{Text="reaction delay",Default=220,Min=0,Max=600,Rounding=0,Suffix=" ms",Tooltip="Time the target has to stay on your crosshair before it shoots"})
@@ -3510,6 +3554,22 @@ u:AddToggle("AutoExecute",{Text="auto execute",Default=false,Tooltip="Runs this 
 u:AddButton({Text="unload",Func=function()F.unload()end})
 local m=Tabs.Settings:AddLeftGroupbox("menu")
 m:AddLabel("menu bind"):AddKeyPicker("MenuKeybind",{Default="RightShift",NoUI=true,Text="menu keybind"})
+m:AddSlider("MenuScale",{Text="menu size",Default=math.floor(MAIN_SCALE*100+0.5),Min=60,Max=160,Rounding=0,Suffix="%",Tooltip="Make the menu smaller or larger"})
+Options.MenuScale:OnChanged(function(v)
+local s=math.clamp((tonumber(v)or 100)/100,0.6,1.6)
+MAIN_SCALE=s
+if mainUIScale then
+mainUIScale.Scale=SCALE*MAIN_SCALE
+end
+-- keep window roughly centered when resizing
+if mainWin and mainWin.Parent then
+local vp=gui.AbsoluteSize
+mainWin.Position=UDim2.fromOffset(
+math.floor((vp.X-MW*MAIN_SCALE*SCALE)/2),
+math.floor((vp.Y-MH*MAIN_SCALE*SCALE)/2)
+)
+end
+end)
 Library.ToggleKeybind=Options.MenuKeybind
 ThemeManager:SetLibrary(Library)
 SaveManager:SetLibrary(Library)
@@ -3534,1061 +3594,7 @@ SaveManager:BuildConfigSection(Tabs.Settings)
 ThemeManager:ApplyToTab(Tabs.Settings)
 end
 
-
 Window:Finalize()
-
--- Hide original Linoria-style window; Matcha becomes the only visible UI
-task.defer(function()
-	pcall(function()
-		for _, g in ipairs(U.guis or {}) do
-			if g and g.Name == "LukeEnhancements" then g.Enabled = false end
-		end
-		local pg = LP:FindFirstChildOfClass("PlayerGui")
-		if pg then
-			local old = pg:FindFirstChild("LukeEnhancements")
-			if old then old.Enabled = false end
-		end
-		pcall(function()
-			local hui = (gethui and gethui()) or game:GetService("CoreGui")
-			local old = hui:FindFirstChild("LukeEnhancements")
-			if old then old.Enabled = false end
-		end)
-	end)
-end)
-
--- ========== MATCHA UI (front-end for all Luke Toggles/Options) ==========
-task.spawn(function()
-	task.wait(0.15)
-	local okMatcha, errMatcha = pcall(function()
-
-local Players = game:GetService("Players")
-local UserInputService = game:GetService("UserInputService")
-local TweenService = game:GetService("TweenService")
-local Lighting = game:GetService("Lighting")
-local player = Players.LocalPlayer
-local playerGui = player:WaitForChild("PlayerGui")
-
-local CONFIG = {
-	Brand = "Luke",
-	SubBrand = "enhancements",
-	Edition = "dev version",
-	Username = player.Name,
-	FooterLeft = "0 online",
-	FooterCenter = "Luke enhancements",
-	FooterRight = "Build: Nov 30 2026",
-	MenuKey = Enum.KeyCode.LeftAlt,
-	Size = Vector2.new(402, 662),
-	Position = Vector2.new(130, 4),
-}
-
-local TAB_ICONS = {
-	Combat = "", Visuals = "", World = "", Character = "",
-	Options = "", Configs = "", NPC = "", Teams = "",
-}
-
-local FONT = Enum.Font.GothamMedium
-local FONT_BOLD = Enum.Font.GothamBold
-
-local Theme = {}
-local themeListeners = {}
-
-local function derive(bg, panel, accent, text)
-	Theme.Bg = bg
-	Theme.Panel = panel
-	Theme.Accent = accent
-	Theme.Text = text
-	Theme.Header = bg:Lerp(Color3.new(0, 0, 0), 0.25)
-	Theme.Field = panel:Lerp(text, 0.08)
-	Theme.Control = panel:Lerp(text, 0.22)
-	Theme.Stroke = panel:Lerp(text, 0.1)
-	Theme.Dim = text:Lerp(panel, 0.45)
-end
-
-local function applyTheme()
-	for _, fn in ipairs(themeListeners) do
-		fn()
-	end
-end
-
-local function bindTheme(fn)
-	table.insert(themeListeners, fn)
-	fn()
-end
-
-local function themed(inst, prop, key)
-	bindTheme(function()
-		inst[prop] = Theme[key]
-	end)
-end
-
-local function C(r, g, b) return Color3.fromRGB(r, g, b) end
-
-local PRESETS = {
-	{ "Dark",        C(23, 23, 26),  C(30, 30, 34),  C(226, 18, 190),  C(205, 205, 210) },
-	{ "Light",       C(236, 236, 240), C(250, 250, 252), C(200, 40, 170), C(40, 40, 46) },
-	{ "Midnight",    C(10, 12, 22),  C(16, 19, 34),  C(90, 120, 255),  C(200, 208, 235) },
-	{ "Nord",        C(46, 52, 64),  C(59, 66, 82),  C(136, 192, 208), C(216, 222, 233) },
-	{ "Mocha",       C(30, 24, 22),  C(42, 34, 31),  C(210, 150, 110), C(225, 210, 195) },
-	{ "Catppuccin",  C(30, 30, 46),  C(40, 41, 60),  C(203, 166, 247), C(205, 214, 244) },
-	{ "Tokyo Night", C(26, 27, 38),  C(36, 40, 59),  C(122, 162, 247), C(192, 202, 245) },
-	{ "Dracula",     C(40, 42, 54),  C(52, 55, 70),  C(189, 147, 249), C(248, 248, 242) },
-	{ "Gruvbox",     C(40, 40, 40),  C(50, 48, 47),  C(250, 189, 47),  C(235, 219, 178) },
-	{ "Rose Pine",   C(25, 23, 36),  C(31, 29, 46),  C(235, 111, 146), C(224, 222, 244) },
-	{ "Solarized",   C(0, 43, 54),   C(7, 54, 66),   C(38, 139, 210),  C(147, 161, 161) },
-	{ "One Dark",    C(40, 44, 52),  C(33, 37, 43),  C(97, 175, 239),  C(171, 178, 191) },
-}
-local PRESET_NAMES = {}
-for i, p in ipairs(PRESETS) do PRESET_NAMES[i] = p[1] end
-
-derive(PRESETS[1][2], PRESETS[1][3], PRESETS[1][4], PRESETS[1][5])
-
-local connections = {}
-local function track(conn)
-	table.insert(connections, conn)
-	return conn
-end
-
-local function create(class, props, children)
-	local inst = Instance.new(class)
-	local parent
-	for k, v in pairs(props or {}) do
-		if k == "Parent" then parent = v else inst[k] = v end
-	end
-	for _, c in ipairs(children or {}) do
-		c.Parent = inst
-	end
-	inst.Parent = parent
-	return inst
-end
-
-local function corner(r)
-	return create("UICorner", { CornerRadius = UDim.new(0, r) })
-end
-
-local function stroke(key)
-	local s = create("UIStroke", { Thickness = 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border })
-	themed(s, "Color", key or "Stroke")
-	return s
-end
-
-local function pad(l, t, r, b)
-	return create("UIPadding", {
-		PaddingLeft = UDim.new(0, l), PaddingTop = UDim.new(0, t),
-		PaddingRight = UDim.new(0, r), PaddingBottom = UDim.new(0, b),
-	})
-end
-
-local function label(props, key)
-	local base = {
-		BackgroundTransparency = 1, Font = FONT, TextSize = 11,
-		TextXAlignment = Enum.TextXAlignment.Left, Text = "",
-	}
-	for k, v in pairs(props) do base[k] = v end
-	local l = create("TextLabel", base)
-	themed(l, "TextColor3", key or "Text")
-	return l
-end
-
-local function pointInside(gui, p)
-	local a, s = gui.AbsolutePosition, gui.AbsoluteSize
-	return p.X >= a.X and p.X <= a.X + s.X and p.Y >= a.Y and p.Y <= a.Y + s.Y
-end
-
-local function rel(gui, pos)
-	local a, s = gui.AbsolutePosition, gui.AbsoluteSize
-	return math.clamp((pos.X - a.X) / math.max(s.X, 1), 0, 1), math.clamp((pos.Y - a.Y) / math.max(s.Y, 1), 0, 1)
-end
-
-local function isPress(input)
-	return input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch
-end
-
-local function bindDrag(gui, onMove)
-	local dragging = false
-	gui.InputBegan:Connect(function(input)
-		if isPress(input) then
-			dragging = true
-			onMove(input.Position)
-		end
-	end)
-	track(UserInputService.InputChanged:Connect(function(input)
-		if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
-			onMove(input.Position)
-		end
-	end))
-	track(UserInputService.InputEnded:Connect(function(input)
-		if isPress(input) then dragging = false end
-	end))
-end
-
-local backdropGui = create("ScreenGui", {
-	Name = "MenuBackdrop", ResetOnSpawn = false, IgnoreGuiInset = true,
-	DisplayOrder = 99, Parent = playerGui,
-})
-local dim = create("Frame", {
-	Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0),
-	BackgroundTransparency = 0.45, BorderSizePixel = 0, Parent = backdropGui,
-})
-local blur = create("BlurEffect", { Size = 0, Name = "MenuBlur", Parent = Lighting })
-
-local gui = create("ScreenGui", {
-	Name = "MenuUI", ResetOnSpawn = false, DisplayOrder = 100,
-	ZIndexBehavior = Enum.ZIndexBehavior.Sibling, Parent = playerGui,
-})
-
-local root = create("Frame", {
-	Name = "Root", Position = UDim2.fromOffset(CONFIG.Position.X, CONFIG.Position.Y),
-	Size = UDim2.fromOffset(CONFIG.Size.X, CONFIG.Size.Y), BorderSizePixel = 0,
-	ClipsDescendants = true, Parent = gui,
-}, { corner(9), stroke("Stroke") })
-themed(root, "BackgroundColor3", "Bg")
-
-local overlay = create("Frame", {
-	Name = "Overlay", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1),
-	ZIndex = 50, Parent = gui,
-})
-
-local UIState = { DarkBackground = true, Blur = true }
-local function refreshBackdrop()
-	local open = root.Visible
-	dim.Visible = open and UIState.DarkBackground
-	TweenService:Create(blur, TweenInfo.new(0.2), { Size = (open and UIState.Blur) and 14 or 0 }):Play()
-end
-
-local activePopup
-local function closePopup()
-	if activePopup then
-		activePopup.frame.Visible = false
-		activePopup = nil
-	end
-end
-local function openPopup(frame, owner, x, y)
-	closePopup()
-	frame.Position = UDim2.fromOffset(x, y)
-	frame.Visible = true
-	activePopup = { frame = frame, owner = owner }
-end
-
-track(UserInputService.InputBegan:Connect(function(input)
-	if activePopup and isPress(input) then
-		local p = input.Position
-		if not pointInside(activePopup.frame, p) and not pointInside(activePopup.owner, p) then
-			closePopup()
-		end
-	end
-end))
-
-local dropFrame = create("ScrollingFrame", {
-	Visible = false, BorderSizePixel = 0, ScrollBarThickness = 0, ZIndex = 51,
-	CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, Parent = overlay,
-}, { corner(6), stroke("Stroke"), pad(3, 3, 3, 3),
-	create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder }) })
-themed(dropFrame, "BackgroundColor3", "Panel")
-
-local function openDropdown(button, options, current, onPick)
-	for _, c in ipairs(dropFrame:GetChildren()) do
-		if c:IsA("TextButton") then c:Destroy() end
-	end
-	for i, opt in ipairs(options) do
-		local b = create("TextButton", {
-			Text = "", AutoButtonColor = false, BackgroundTransparency = 1, BorderSizePixel = 0,
-			Size = UDim2.new(1, 0, 0, 20), LayoutOrder = i, ZIndex = 52, Parent = dropFrame,
-		}, { corner(4) })
-		create("TextLabel", {
-			Text = opt, Font = FONT, TextSize = 11, BackgroundTransparency = 1, ZIndex = 53,
-			TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(8, 0),
-			Size = UDim2.new(1, -8, 1, 0),
-			TextColor3 = (opt == current) and Theme.Accent or Theme.Text, Parent = b,
-		})
-		b.MouseEnter:Connect(function()
-			b.BackgroundTransparency = 0
-			b.BackgroundColor3 = Theme.Field
-		end)
-		b.MouseLeave:Connect(function() b.BackgroundTransparency = 1 end)
-		b.MouseButton1Click:Connect(function()
-			closePopup()
-			onPick(opt)
-		end)
-	end
-	dropFrame.Size = UDim2.fromOffset(button.AbsoluteSize.X, math.min(#options * 20 + 6, 232))
-	openPopup(dropFrame, button, button.AbsolutePosition.X, button.AbsolutePosition.Y + button.AbsoluteSize.Y + 3)
-end
-
-local picker = create("Frame", {
-	Visible = false, Size = UDim2.fromOffset(160, 158), BorderSizePixel = 0, ZIndex = 51, Parent = overlay,
-}, { corner(7), stroke("Stroke") })
-themed(picker, "BackgroundColor3", "Panel")
-
-local sv = create("Frame", {
-	Position = UDim2.fromOffset(8, 8), Size = UDim2.fromOffset(144, 100), BorderSizePixel = 0,
-	ZIndex = 52, ClipsDescendants = true, Parent = picker,
-}, { corner(4) })
-local svWhite = create("Frame", {
-	Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, ZIndex = 53, Parent = sv,
-}, { create("UIGradient", { Transparency = NumberSequence.new(0, 1) }) })
-local svBlack = create("Frame", {
-	Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0), BorderSizePixel = 0, ZIndex = 54, Parent = sv,
-}, { create("UIGradient", { Rotation = 90, Transparency = NumberSequence.new(1, 0) }) })
-local svKnob = create("Frame", {
-	Size = UDim2.fromOffset(8, 8), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 1, ZIndex = 56, Parent = sv,
-}, { corner(4), create("UIStroke", { Color = Color3.new(1, 1, 1), Thickness = 1.5 }) })
-
-local hueBar = create("Frame", {
-	Position = UDim2.fromOffset(8, 116), Size = UDim2.fromOffset(144, 10), BorderSizePixel = 0,
-	BackgroundColor3 = Color3.new(1, 1, 1), ZIndex = 52, Parent = picker,
-}, { corner(5), create("UIGradient", { Color = ColorSequence.new({
-	ColorSequenceKeypoint.new(0, Color3.fromHSV(0, 1, 1)),
-	ColorSequenceKeypoint.new(1 / 6, Color3.fromHSV(1 / 6, 1, 1)),
-	ColorSequenceKeypoint.new(2 / 6, Color3.fromHSV(2 / 6, 1, 1)),
-	ColorSequenceKeypoint.new(3 / 6, Color3.fromHSV(3 / 6, 1, 1)),
-	ColorSequenceKeypoint.new(4 / 6, Color3.fromHSV(4 / 6, 1, 1)),
-	ColorSequenceKeypoint.new(5 / 6, Color3.fromHSV(5 / 6, 1, 1)),
-	ColorSequenceKeypoint.new(1, Color3.fromHSV(1, 1, 1)),
-}) }) })
-local hueKnob = create("Frame", {
-	Size = UDim2.fromOffset(4, 14), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0, 0.5),
-	BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, ZIndex = 53, Parent = hueBar,
-}, { corner(2) })
-local hexLabel = label({
-	Position = UDim2.fromOffset(8, 134), Size = UDim2.new(1, -16, 0, 16), TextSize = 10,
-	TextXAlignment = Enum.TextXAlignment.Center, ZIndex = 52, Parent = picker,
-}, "Dim")
-
-local pickerH, pickerS, pickerV = 0, 1, 1
-local pickerCallback
-local function pickerRefresh(fire)
-	sv.BackgroundColor3 = Color3.fromHSV(pickerH, 1, 1)
-	svKnob.Position = UDim2.fromScale(pickerS, 1 - pickerV)
-	hueKnob.Position = UDim2.fromScale(pickerH, 0.5)
-	local col = Color3.fromHSV(pickerH, pickerS, pickerV)
-	hexLabel.Text = "#" .. col:ToHex():upper()
-	if fire and pickerCallback then pickerCallback(col) end
-end
-bindDrag(sv, function(pos)
-	local rx, ry = rel(sv, pos)
-	pickerS, pickerV = rx, 1 - ry
-	pickerRefresh(true)
-end)
-bindDrag(hueBar, function(pos)
-	local rx = rel(hueBar, pos)
-	pickerH = math.min(rx, 0.999)
-	pickerRefresh(true)
-end)
-
-local function openPicker(owner, color, cb)
-	pickerH, pickerS, pickerV = color:ToHSV()
-	pickerCallback = cb
-	pickerRefresh(false)
-	local x = math.min(owner.AbsolutePosition.X - 120, gui.AbsoluteSize.X - 168)
-	openPopup(picker, owner, math.max(x, 4), owner.AbsolutePosition.Y + owner.AbsoluteSize.Y + 4)
-end
-
-local Container = {}
-Container.__index = Container
-
-local function newContainer(frame, padding)
-	create("UIListLayout", {
-		Padding = UDim.new(0, padding or 3), SortOrder = Enum.SortOrder.LayoutOrder, Parent = frame,
-	})
-	return setmetatable({ Frame = frame, n = 0 }, Container)
-end
-
-function Container:Row(h)
-	self.n = self.n + 1
-	return create("Frame", {
-		BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, h), LayoutOrder = self.n, Parent = self.Frame,
-	})
-end
-
-function Container:Block()
-	self.n = self.n + 1
-	return create("Frame", {
-		BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
-		LayoutOrder = self.n, Parent = self.Frame,
-	})
-end
-
-function Container:Section(title)
-	self.n = self.n + 1
-	local card = create("Frame", {
-		Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BorderSizePixel = 0,
-		LayoutOrder = self.n, Parent = self.Frame,
-	}, { corner(8), stroke("Stroke"), pad(10, 9, 10, 10) })
-	themed(card, "BackgroundColor3", "Panel")
-	local body = create("Frame", {
-		BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Parent = card,
-	})
-	local c = newContainer(body, 3)
-	if title then
-		label({ Text = title, Font = FONT_BOLD, TextSize = 11, Size = UDim2.new(1, 0, 1, 0), Parent = c:Row(16) })
-		local div = create("Frame", { Size = UDim2.new(1, 0, 1, 0), BorderSizePixel = 0, Parent = c:Row(1) })
-		themed(div, "BackgroundColor3", "Stroke")
-		c:Row(2)
-	end
-	return c
-end
-
-function Container:SubTabs(names)
-	local bar = create("Frame", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Parent = self:Row(20) },
-		{ create("UIListLayout", {
-			FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 4),
-			VerticalAlignment = Enum.VerticalAlignment.Center, SortOrder = Enum.SortOrder.LayoutOrder,
-		}) })
-	local div = create("Frame", { Size = UDim2.new(1, 0, 1, 0), BorderSizePixel = 0, Parent = self:Row(1) })
-	themed(div, "BackgroundColor3", "Stroke")
-	self:Row(2)
-
-	local pages, buttons, current = {}, {}, 1
-	local function paint()
-		for i, b in ipairs(buttons) do
-			local on = (i == current)
-			b.BackgroundTransparency = on and 0 or 1
-			b.BackgroundColor3 = Theme.Accent:Lerp(Theme.Panel, 0.86)
-			b.TextColor3 = on and Theme.Accent or Theme.Dim
-			pages[i].Frame.Parent.Visible = on
-		end
-	end
-	for i, name in ipairs(names) do
-		local b = create("TextButton", {
-			Text = name, AutoButtonColor = false, AutomaticSize = Enum.AutomaticSize.X,
-			Size = UDim2.fromOffset(0, 18), Font = FONT_BOLD, TextSize = 11, BorderSizePixel = 0,
-			LayoutOrder = i, Parent = bar,
-		}, { corner(5), pad(7, 0, 7, 0) })
-		buttons[i] = b
-		local block = self:Block()
-		local inner = create("Frame", {
-			BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Parent = block,
-		})
-		pages[i] = newContainer(inner, 3)
-		b.MouseButton1Click:Connect(function() current = i; paint() end)
-	end
-	bindTheme(paint)
-	return pages
-end
-
-local function accessoryStrip(row)
-	local strip = row:FindFirstChild("Accessories")
-	if strip then return strip end
-	return create("Frame", {
-		Name = "Accessories", BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, 0, 0.5, 0), Size = UDim2.fromOffset(0, 16), AutomaticSize = Enum.AutomaticSize.X, Parent = row,
-	}, { create("UIListLayout", {
-		FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Right,
-		VerticalAlignment = Enum.VerticalAlignment.Center, Padding = UDim.new(0, 5), SortOrder = Enum.SortOrder.LayoutOrder,
-	}) })
-end
-
-local accessoryCount = 0
-local function nextOrder()
-	accessoryCount = accessoryCount + 1
-	return accessoryCount
-end
-
-local function addSwatch(row, color, cb, faded)
-	local btn = create("TextButton", {
-		Text = "", AutoButtonColor = false, Size = UDim2.fromOffset(14, 14), BorderSizePixel = 0,
-		BackgroundColor3 = color, LayoutOrder = nextOrder(), Parent = accessoryStrip(row),
-	}, { corner(4) })
-	if faded then btn.BackgroundTransparency = 0.45 end
-	local obj = { Color = color, Button = btn }
-	function obj:Set(c)
-		self.Color = c
-		btn.BackgroundColor3 = c
-	end
-	btn.MouseButton1Click:Connect(function()
-		if activePopup and activePopup.owner == btn then closePopup() return end
-		openPicker(btn, obj.Color, function(col)
-			obj:Set(col)
-			if cb then cb(col) end
-		end)
-	end)
-	return obj
-end
-
-local KEY_ALIAS = { leftalt = "alt", rightalt = "alt", leftcontrol = "control", rightcontrol = "control",
-	leftshift = "shift", rightshift = "shift", backquote = "`", one = "1", two = "2", three = "3" }
-local listening
-local swallowKey = false
-
-local function addKeybind(row, text, cb)
-	local chip = create("TextButton", {
-		Text = text or "none", AutoButtonColor = false, AutomaticSize = Enum.AutomaticSize.X,
-		Size = UDim2.fromOffset(0, 16), Font = FONT, TextSize = 10, BorderSizePixel = 0,
-		LayoutOrder = nextOrder(), Parent = accessoryStrip(row),
-	}, { corner(8), stroke("Stroke"), pad(8, 0, 8, 0) })
-	themed(chip, "BackgroundColor3", "Field")
-	themed(chip, "TextColor3", "Dim")
-	chip.MouseButton1Click:Connect(function()
-		chip.Text = "..."
-		listening = { chip = chip, cb = cb }
-	end)
-	return chip
-end
-
-local function addHelp(row)
-	local h = create("Frame", {
-		Size = UDim2.fromOffset(11, 11), BackgroundTransparency = 1, LayoutOrder = nextOrder(), Parent = accessoryStrip(row),
-	}, { corner(6), stroke("Control") })
-	label({ Text = "?", TextSize = 8, Font = FONT_BOLD, TextXAlignment = Enum.TextXAlignment.Center,
-		Size = UDim2.fromScale(1, 1), Parent = h }, "Dim")
-end
-
-track(UserInputService.InputBegan:Connect(function(input, processed)
-	if listening then
-		if input.UserInputType == Enum.UserInputType.Keyboard then
-			local chip, cb = listening.chip, listening.cb
-			listening = nil
-			swallowKey = true
-			task.defer(function() swallowKey = false end)
-			if input.KeyCode == Enum.KeyCode.Escape then
-				chip.Text = "none"
-				if cb then cb(nil) end
-			else
-				local n = input.KeyCode.Name:lower()
-				chip.Text = KEY_ALIAS[n] or n
-				if cb then cb(input.KeyCode) end
-			end
-		end
-		return
-	end
-end))
-
-function Container:Toggle(text, default, opts, callback)
-	opts = opts or {}
-	local row = self:Row(18)
-	local state = default and true or false
-	local box = create("Frame", {
-		Size = UDim2.fromOffset(12, 12), Position = UDim2.new(0, 0, 0.5, -6), BorderSizePixel = 0, Parent = row,
-	}, { corner(4) })
-	label({
-		Text = text, Position = UDim2.fromOffset(21, 0), Size = UDim2.new(1, -21, 1, 0), Parent = row,
-	}, opts.LabelAccent and "Accent" or "Text")
-	bindTheme(function() box.BackgroundColor3 = state and Theme.Accent or Theme.Control end)
-	local hit = create("TextButton", { Text = "", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 1, 0), Parent = row })
-	local obj = { Row = row }
-	function obj:Set(v, silent)
-		state = v and true or false
-		box.BackgroundColor3 = state and Theme.Accent or Theme.Control
-		if not silent and callback then callback(state) end
-	end
-	function obj:Get() return state end
-	function obj:Swatch(color, cb, faded) return addSwatch(row, color, cb, faded) end
-	function obj:Keybind(txt, cb) return addKeybind(row, txt, cb) end
-	function obj:Help() addHelp(row) return obj end
-	hit.MouseButton1Click:Connect(function() obj:Set(not state) end)
-	return obj
-end
-
-function Container:Label(text, key)
-	return label({ Text = text, Size = UDim2.new(1, 0, 1, 0), Parent = self:Row(16) }, key or "Dim")
-end
-
-function Container:Slider(text, min, max, default, opts, callback)
-	opts = opts or {}
-	local row = self:Row(30)
-	label({ Text = text, Size = UDim2.new(1, -60, 0, 14), Parent = row })
-	local valueLbl = label({ Size = UDim2.new(1, 0, 0, 14), TextXAlignment = Enum.TextXAlignment.Right, Parent = row })
-	local track_ = create("Frame", {
-		Position = UDim2.fromOffset(0, 20), Size = UDim2.new(1, 0, 0, 5), BorderSizePixel = 0, Parent = row,
-	}, { corner(3) })
-	themed(track_, "BackgroundColor3", "Field")
-	local fill = create("Frame", { Size = UDim2.fromScale(0, 1), BorderSizePixel = 0, Parent = track_ }, { corner(3) })
-	themed(fill, "BackgroundColor3", "Accent")
-	local value
-	local function set(v, silent)
-		local d = opts.Decimals or 0
-		local m = 10 ^ d
-		v = math.floor(math.clamp(v, min, max) * m + 0.5) / m
-		value = v
-		fill.Size = UDim2.fromScale((v - min) / (max - min), 1)
-		valueLbl.Text = string.format("%." .. d .. "f", v)
-		if not silent and callback then callback(v) end
-	end
-	set(default, true)
-	local hit = create("TextButton", {
-		Text = "", BackgroundTransparency = 1, Position = UDim2.fromOffset(0, 14), Size = UDim2.new(1, 0, 0, 16), Parent = row,
-	})
-	bindDrag(hit, function(pos)
-		local rx = rel(track_, pos)
-		set(min + (max - min) * rx)
-	end)
-	return { Set = set, Get = function() return value end }
-end
-
-function Container:Dropdown(text, options, default, callback)
-	local row = self:Row(42)
-	label({ Text = text, Font = FONT_BOLD, TextSize = 10, Size = UDim2.new(1, 0, 0, 14), Parent = row }, "Dim")
-	local btn = create("TextButton", {
-		Text = "", AutoButtonColor = false, Position = UDim2.fromOffset(0, 17), Size = UDim2.new(1, 0, 0, 23),
-		BorderSizePixel = 0, Parent = row,
-	}, { corner(6), stroke("Stroke") })
-	themed(btn, "BackgroundColor3", "Field")
-	local valueLbl = label({ Text = default, Position = UDim2.fromOffset(9, 0), Size = UDim2.new(1, -26, 1, 0), Parent = btn })
-	label({ Text = "▾", TextXAlignment = Enum.TextXAlignment.Right, Size = UDim2.new(1, -8, 1, 0), Parent = btn }, "Dim")
-	local current = default
-	local obj = {}
-	function obj:Set(v, silent)
-		current = v
-		valueLbl.Text = v
-		if not silent and callback then callback(v) end
-	end
-	function obj:Get() return current end
-	btn.MouseButton1Click:Connect(function()
-		if activePopup and activePopup.owner == btn then closePopup() return end
-		openDropdown(btn, options, current, function(v) obj:Set(v) end)
-	end)
-	return obj
-end
-
-function Container:Button(text, callback)
-	local b = create("TextButton", {
-		Text = text, AutoButtonColor = false, Size = UDim2.new(1, 0, 0, 23), Font = FONT, TextSize = 11,
-		BorderSizePixel = 0, Parent = self:Row(23),
-	}, { corner(6), stroke("Stroke") })
-	themed(b, "BackgroundColor3", "Field")
-	themed(b, "TextColor3", "Text")
-	b.MouseButton1Click:Connect(function() if callback then callback() end end)
-	return b
-end
-
-function Container:ButtonRow(defs)
-	local row = self:Row(23)
-	local n = #defs
-	for i, d in ipairs(defs) do
-		local b = create("TextButton", {
-			Text = d[1], AutoButtonColor = false, Font = FONT, TextSize = 11, BorderSizePixel = 0,
-			Position = UDim2.new((i - 1) / n, (i - 1) * 3, 0, 0), Size = UDim2.new(1 / n, -3, 1, 0), Parent = row,
-		}, { corner(6), stroke("Stroke") })
-		themed(b, "BackgroundColor3", "Field")
-		themed(b, "TextColor3", "Text")
-		b.MouseButton1Click:Connect(function() if d[2] then d[2]() end end)
-	end
-end
-
-function Container:InfoRow(text, value, accentValue)
-	local row = self:Row(16)
-	label({ Text = text, TextSize = 10, Size = UDim2.new(0, 60, 1, 0), Parent = row }, "Dim")
-	label({
-		Text = value, TextSize = 10, TextXAlignment = Enum.TextXAlignment.Right,
-		Size = UDim2.new(1, -50, 1, 0), Parent = row,
-	}, accentValue and "Accent" or "Dim")
-	local copy = create("TextButton", {
-		Text = "Copy", AutoButtonColor = false, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, 0, 0.5, 0),
-		Size = UDim2.fromOffset(36, 14), Font = FONT, TextSize = 9, BorderSizePixel = 0, Parent = row,
-	}, { corner(5), stroke("Stroke") })
-	themed(copy, "BackgroundColor3", "Field")
-	themed(copy, "TextColor3", "Dim")
-end
-
-function Container:TextBox(placeholder)
-	local tb = create("TextBox", {
-		Text = "", PlaceholderText = placeholder or "", ClearTextOnFocus = false, Size = UDim2.new(1, 0, 0, 23),
-		Font = FONT, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left, BorderSizePixel = 0, Parent = self:Row(23),
-	}, { corner(6), stroke("Stroke"), pad(9, 0, 9, 0) })
-	themed(tb, "BackgroundColor3", "Header")
-	themed(tb, "TextColor3", "Text")
-	themed(tb, "PlaceholderColor3", "Dim")
-	return tb
-end
-
-function Container:Box(h)
-	local b = create("Frame", { Size = UDim2.new(1, 0, 1, 0), BorderSizePixel = 0, Parent = self:Row(h) }, { corner(6), stroke("Stroke") })
-	themed(b, "BackgroundColor3", "Header")
-	return b
-end
-
-local header = create("Frame", { Size = UDim2.new(1, 0, 0, 32), BorderSizePixel = 0, Parent = root })
-themed(header, "BackgroundColor3", "Header")
-
-local brandRow = create("Frame", {
-	BackgroundTransparency = 1, Position = UDim2.fromOffset(12, 0), Size = UDim2.new(0.6, 0, 1, 0), Parent = header,
-}, { create("UIListLayout", {
-	FillDirection = Enum.FillDirection.Horizontal, VerticalAlignment = Enum.VerticalAlignment.Center,
-	Padding = UDim.new(0, 10), SortOrder = Enum.SortOrder.LayoutOrder,
-}) })
-label({ Text = CONFIG.Brand, Font = FONT_BOLD, TextSize = 11, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 16), LayoutOrder = 1, Parent = brandRow }, "Accent")
-label({ Text = CONFIG.SubBrand, Font = FONT_BOLD, TextSize = 11, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 16), LayoutOrder = 2, Parent = brandRow })
-local edPill = create("Frame", {
-	AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 18), BorderSizePixel = 0, LayoutOrder = 3, Parent = brandRow,
-}, { corner(5), pad(8, 0, 8, 0) })
-bindTheme(function() edPill.BackgroundColor3 = Theme.Accent:Lerp(Theme.Header, 0.82) end)
-label({ Text = CONFIG.Edition, Font = FONT_BOLD, TextSize = 11, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 18), Parent = edPill }, "Accent")
-label({
-	Text = CONFIG.Username, Font = FONT_BOLD, TextXAlignment = Enum.TextXAlignment.Right,
-	AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -12, 0.5, 0), Size = UDim2.fromOffset(120, 16), Parent = header,
-})
-
-do
-	local dragging, dragStart, startPos
-	header.InputBegan:Connect(function(input)
-		if isPress(input) then
-			dragging, dragStart, startPos = true, input.Position, root.Position
-		end
-	end)
-	track(UserInputService.InputChanged:Connect(function(input)
-		if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
-			local d = input.Position - dragStart
-			root.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
-		end
-	end))
-	track(UserInputService.InputEnded:Connect(function(input)
-		if isPress(input) then dragging = false end
-	end))
-end
-
-local tabBar = create("Frame", {
-	BackgroundTransparency = 1, Position = UDim2.fromOffset(10, 36), Size = UDim2.new(1, -20, 0, 26), Parent = root,
-}, { create("UIListLayout", {
-	FillDirection = Enum.FillDirection.Horizontal, VerticalAlignment = Enum.VerticalAlignment.Center,
-	Padding = UDim.new(0, 2), SortOrder = Enum.SortOrder.LayoutOrder,
-}) })
-
-local pagesHost = create("Frame", {
-	BackgroundTransparency = 1, Position = UDim2.fromOffset(9, 70), Size = UDim2.new(1, -18, 1, -70 - 28), Parent = root,
-})
-
-local footer = create("Frame", {
-	AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.new(1, 0, 0, 22), BorderSizePixel = 0, Parent = root,
-})
-themed(footer, "BackgroundColor3", "Header")
-label({ Text = CONFIG.FooterLeft, TextSize = 9, Position = UDim2.fromOffset(14, 0), Size = UDim2.new(0.33, 0, 1, 0), Parent = footer }, "Dim")
-label({ Text = CONFIG.FooterCenter, TextSize = 9, TextXAlignment = Enum.TextXAlignment.Center, Position = UDim2.fromScale(0.33, 0), Size = UDim2.fromScale(0.34, 1), Parent = footer }, "Dim")
-local footR = label({ Text = "", TextSize = 9, RichText = true, TextXAlignment = Enum.TextXAlignment.Right, Position = UDim2.new(0.67, 0, 0, 0), Size = UDim2.new(0.33, -14, 1, 0), Parent = footer }, "Dim")
-bindTheme(function()
-	local hex = Theme.Accent:ToHex()
-	local label_, rest = CONFIG.FooterRight:match("^(%S+)%s*(.*)$")
-	footR.Text = string.format('%s <font color="#%s">%s</font>', label_ or "", hex, rest or "")
-end)
-
-local TAB_ORDER = { "Combat", "Ragebot", "Visuals", "World", "Movement", "Misc", "Textures", "Spoofer", "Settings" }
-local pages, tabButtons, currentTab = {}, {}, "Combat"
-
-local function paintTabs()
-	for name, b in pairs(tabButtons) do
-		local on = (name == currentTab)
-		b.BackgroundTransparency = on and 0 or 1
-		b.BackgroundColor3 = Theme.Accent:Lerp(Theme.Bg, 0.85)
-		b.TextColor3 = on and Theme.Accent or Theme.Text
-		pages[name].Frame.Visible = on
-	end
-end
-
-local function makePage(name)
-	local frame = create("Frame", { Name = name, BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Visible = false, Parent = pagesHost })
-	local function column(xScale, xOff)
-		local sf = create("ScrollingFrame", {
-			BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 0, CanvasSize = UDim2.new(),
-			AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollingDirection = Enum.ScrollingDirection.Y,
-			Position = UDim2.new(xScale, xOff, 0, 0), Size = UDim2.new(0.5, -4, 1, 0), Parent = frame,
-		})
-		return newContainer(sf, 8)
-	end
-	local page = { Frame = frame, Left = column(0, 0), Right = column(0.5, 4) }
-	pages[name] = page
-	return page
-end
-
-for i, name in ipairs(TAB_ORDER) do
-	local hasIcon = TAB_ICONS[name] ~= nil and TAB_ICONS[name] ~= ""
-	local b = create("TextButton", {
-		Text = name, AutoButtonColor = false, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 24),
-		Font = FONT, TextSize = 10, BorderSizePixel = 0, LayoutOrder = i, Parent = tabBar,
-	}, { corner(12), pad(hasIcon and 16 or 6, 0, 6, 0) })
-	if hasIcon then
-		create("ImageLabel", {
-			BackgroundTransparency = 1, Image = TAB_ICONS[name], Size = UDim2.fromOffset(12, 12),
-			Position = UDim2.new(0, 4, 0.5, -6), Parent = b,
-		})
-	end
-	tabButtons[name] = b
-	makePage(name)
-	b.MouseButton1Click:Connect(function()
-		currentTab = name
-		closePopup()
-		paintTabs()
-	end)
-end
-
-
-local WHITE = Color3.new(1, 1, 1)
-local GREEN = C(0, 255, 0)
-
--- Bind Matcha controls to EXISTING Luke Toggles/Options (all features stay wired)
-local function bindToggle(sec, id, text)
-	local o = Toggles[id]
-	local def = o and o.Value or false
-	sec:Toggle(text, def, nil, function(v)
-		if Toggles[id] then Toggles[id]:SetValue(v) end
-	end)
-end
-local function bindSlider(sec, id, text, min, max, dec)
-	local o = Options[id]
-	local def = (o and o.Value) or min
-	if type(def) ~= "number" then def = min end
-	sec:Slider(text, min, max, def, {Decimals = dec or 0}, function(v)
-		if Options[id] then Options[id]:SetValue(v) end
-	end)
-end
-local function bindDrop(sec, id, text, values)
-	local o = Options[id]
-	local def = (o and o.Value) or values[1]
-	sec:Dropdown(text, values, def, function(v)
-		if Options[id] then Options[id]:SetValue(v) end
-	end)
-end
-local function bindInput(sec, id, text, numeric)
-	local o = Options[id]
-	local def = o and o.Value or ""
-	local tb = sec:TextBox(text or "")
-	tb.Text = tostring(def ~= nil and def or "")
-	tb.FocusLost:Connect(function()
-		if not Options[id] then return end
-		local v = tb.Text
-		if numeric then v = tonumber(v) or Options[id].Value end
-		Options[id]:SetValue(v)
-	end)
-end
-local function bindBtn(sec, text, fn)
-	sec:Button(text, fn)
-end
-
--- COMBAT
-do
-	local p = pages.Combat
-	local aim = p.Left:Section("Aimbot")
-	bindToggle(aim, "AimbotOn", "enabled")
-	bindToggle(aim, "AimClosestPart", "closest part")
-	bindToggle(aim, "AimMatchAxis", "closest position")
-	bindToggle(aim, "AimVisible", "visible only")
-	bindToggle(aim, "AimScoped", "scoped in only")
-	bindToggle(aim, "AimDelayPos", "delay position")
-	bindSlider(aim, "AimDelayX", "x smooth", 1, 100, 0)
-	bindSlider(aim, "AimDelayY", "y smooth", 1, 100, 0)
-	bindSlider(aim, "AimDelayJump", "jump smoothing", 1, 100, 0)
-	bindToggle(aim, "AimShowFOV", "show fov")
-	bindToggle(aim, "AimFillFOV", "fill")
-	bindToggle(aim, "AimFOVSpin", "moving rotation")
-	bindSlider(aim, "AimFOVRadius", "radius", 0, 1000, 0)
-	bindSlider(aim, "AimSmoothing", "smoothing", 1, 100, 0)
-	local tb = p.Right:Section("Triggerbot")
-	bindToggle(tb, "Trigger", "enable triggerbot")
-	bindSlider(tb, "TrigDelay", "reaction delay", 0, 600, 0)
-	bindToggle(tb, "TrigScoped", "scoped in only")
-	local sa = p.Right:Section("Silent Aim")
-	bindToggle(sa, "SilentOn", "enable silent aim")
-	bindToggle(sa, "SilentManip", "manipulation")
-	bindToggle(sa, "SilentScoped", "scoped in only")
-	bindToggle(sa, "SilentVisible", "visible only")
-	bindToggle(sa, "SilentFovShow", "visualise fov")
-	local tg = p.Left:Section("Targeting")
-	bindDrop(tg, "AimHitbox", "target hitbox", {"Head", "Torso", "Random", "Closest Part"})
-end
-
--- RAGEBOT
-do
-	local p = pages.Ragebot
-	local rg = p.Left:Section("Ragebot")
-	bindToggle(rg, "RageOn", "enabled")
-	bindDrop(rg, "RageMode", "mode", {"gun", "knife", "melee"})
-	bindDrop(rg, "RageWeapon", "preferred weapon", {"primary", "secondary"})
-	bindToggle(rg, "RageTeam", "team check")
-	bindToggle(rg, "RageSwap", "swap when empty")
-	bindSlider(rg, "RageAttempts", "shoot attempts", 1, 4, 0)
-	bindSlider(rg, "RageRate", "fire rate delay", 0, 250, 0)
-	bindToggle(rg, "RageVoid", "void spam")
-	bindSlider(rg, "RageVoidHide", "void hide", 0.05, 2, 2)
-	bindSlider(rg, "RageVoidAttack", "void attack", 0.05, 2, 2)
-	bindToggle(rg, "RageHud", "status text")
-	p.Right:Section("Info"):Label("All Luke ragebot backend active (Rivals)")
-end
-
--- VISUALS
-do
-	local p = pages.Visuals
-	local e = p.Left:Section("Enemy ESP")
-	bindToggle(e, "EspOn", "enabled")
-	bindToggle(e, "EspBox", "box")
-	bindToggle(e, "EspName", "name tags")
-	bindToggle(e, "EspHealth", "health bar")
-	bindToggle(e, "EspDistance", "distance")
-	bindToggle(e, "EspWeapon", "weapon")
-	bindToggle(e, "EspSkeleton", "skeleton")
-	bindToggle(e, "EspChams", "chams")
-	bindToggle(e, "EspTracers", "tracers")
-	bindToggle(e, "EspTeam", "team check")
-	local tm = p.Left:Section("Text")
-	bindToggle(tm, "EspDisplayName", "use display names")
-	local op = p.Right:Section("Options")
-	bindToggle(op, "EspOutline", "outline")
-	local ch = p.Right:Section("Crosshair")
-	bindToggle(ch, "CrosshairOn", "custom crosshair")
-	local hud = p.Right:Section("Target HUD")
-	bindToggle(hud, "TargetHud", "target hud card")
-end
-
--- WORLD
-do
-	local p = pages.World
-	local l = p.Left:Section("Lighting")
-	bindToggle(l, "Fullbright", "fullbright")
-	bindToggle(l, "NoFog", "no fog")
-	bindSlider(l, "Brightness", "brightness", 0, 10, 1)
-	local s = p.Right:Section("Sky")
-	bindToggle(s, "SkyOn", "custom sky")
-	local cam = p.Left:Section("Camera")
-	bindToggle(cam, "CamFovOn", "custom camera fov")
-	bindSlider(cam, "CamFov", "fov", 30, 120, 0)
-	bindToggle(cam, "ThirdPerson", "third person")
-	local post = p.Right:Section("Post")
-	bindToggle(post, "BlurOn", "blur")
-	bindSlider(post, "BlurSize", "blur size", 0, 56, 0)
-	local w = p.Right:Section("Weather")
-	bindToggle(w, "WeatherOn", "enable weather")
-end
-
--- MOVEMENT
-do
-	local p = pages.Movement
-	local g = p.Left:Section("Movement")
-	bindToggle(g, "SpeedOn", "velocity speed")
-	bindSlider(g, "SpeedVel", "speed amount", 8, 300, 0)
-	bindToggle(g, "Noclip", "noclip")
-	bindToggle(g, "Bhop", "auto bhop")
-	local f = p.Right:Section("Flight / Jump")
-	bindToggle(f, "FlyOn", "flight / fly hack")
-	bindSlider(f, "FlySpeed", "flight speed", 10, 300, 0)
-	bindToggle(f, "InfJump", "infinite jump")
-	bindToggle(f, "JumpOn", "jump power override")
-	bindSlider(f, "JumpPower", "jump power", 20, 300, 0)
-	local an = p.Right:Section("Animation")
-	bindToggle(an, "AnimOn", "animation player")
-end
-
--- MISC
-do
-	local p = pages.Misc
-	local aa = p.Left:Section("Anti-Aim")
-	bindToggle(aa, "AAOn", "enable anti-aim")
-	bindDrop(aa, "AAMode", "yaw mode", {"Spin", "Jitter", "Static", "Backwards"})
-	bindSlider(aa, "AASpeed", "spin speed", 30, 2000, 0)
-	bindSlider(aa, "AAJitter", "jitter range", 5, 180, 0)
-	bindSlider(aa, "AAYaw", "static yaw", 0, 360, 0)
-	bindToggle(aa, "AAPause", "pause on attack")
-	local sk = p.Right:Section("Cosmetics")
-	bindToggle(sk, "SkinChangerOn", "cosmetic changer")
-	local rf = p.Right:Section("Rapid Fire")
-	bindToggle(rf, "RapidFireOn", "rapid fire")
-	local vl = p.Left:Section("Valorant")
-	bindToggle(vl, "ValHands", "valorant hands")
-end
-
--- TEXTURES
-do
-	local p = pages.Textures
-	local tx = p.Left:Section("Textures")
-	bindToggle(tx, "TexPack", "texture pack")
-	bindToggle(tx, "TexMc", "minecraft")
-	bindToggle(tx, "TexAlya", "alya")
-end
-
--- SPOOFER
-do
-	local p = pages.Spoofer
-	local n = p.Left:Section("Name Spoofer")
-	bindToggle(n, "NSUserOn", "spoof username")
-	bindInput(n, "NSUser", "username", false)
-	bindToggle(n, "NSLocalOn", "spoof display name")
-	bindInput(n, "NSLocal", "display name", false)
-	bindToggle(n, "NSOtherOn", "spoof other players")
-	bindInput(n, "NSOther", "other name", false)
-	local st = p.Right:Section("Stats")
-	bindToggle(st, "SpLevelOn", "spoof lvl")
-	bindInput(st, "SpLevel", "level", true)
-	bindToggle(st, "SpStreakOn", "win streak")
-	bindInput(st, "SpStreak", "streak", true)
-	bindToggle(st, "SpEloOn", "rank / elo")
-	bindInput(st, "SpElo", "elo", true)
-	bindToggle(st, "SpCasualWinsOn", "casual wins")
-	bindInput(st, "SpCasualWins", "casual wins", true)
-	bindToggle(st, "SpRankedWinsOn", "ranked wins")
-	bindInput(st, "SpRankedWins", "ranked wins", true)
-	bindToggle(st, "SpCasualWPOn", "casual win rate")
-	bindInput(st, "SpCasualWP", "casual WP", true)
-	bindToggle(st, "SpRankedWPOn", "ranked win rate")
-	bindInput(st, "SpRankedWP", "ranked WP", true)
-	local av = p.Left:Section("Avatar")
-	bindToggle(av, "SpAvOn", "spoof my avatar")
-	bindInput(av, "SpAvId", "username / id", false)
-	bindToggle(av, "SpAvOtherOn", "spoof others avatar")
-	bindInput(av, "SpAvOtherId", "other id", false)
-	local lb = p.Right:Section("Leaderboard")
-	bindToggle(lb, "SpLbOn", "spoof LB rank")
-	bindInput(lb, "SpLbRank", "rank", true)
-	local dv = p.Right:Section("Device")
-	bindToggle(dv, "SpDevOn", "device spoofer")
-	bindDrop(dv, "SpDevType", "device", {"VR", "Touch", "Gamepad", "MouseKeyboard", "Random"})
-	local fav = p.Left:Section("Favorite Weapons")
-	bindToggle(fav, "SpFavOn", "favorite weapons spoofer")
-end
-
--- SETTINGS
-do
-	local p = pages.Settings
-	local u = p.Left:Section("Utilities")
-	bindBtn(u, "Rejoin server", function() if F.rejoin then F.rejoin() end end)
-	bindBtn(u, "Server hop", function() if F.hop then F.hop() end end)
-	bindToggle(u, "AutoExecute", "auto execute")
-	bindBtn(u, "Unload", function() if F.unload then F.unload() elseif U.Unload then U.Unload() end end)
-	local th = p.Right:Section("Theme")
-	th:Dropdown("Preset", PRESET_NAMES, "Dark", function(nameSel)
-		for _, pr in ipairs(PRESETS) do
-			if pr[1] == nameSel then derive(pr[2], pr[3], pr[4], pr[5]); applyTheme(); break end
-		end
-	end)
-	p.Right:Section("Menu"):Label("Key: Left Alt  |  All Luke backends active")
-end
-
-local function matchaNotify(title, text, seconds)
-	local toast = create("Frame", {
-		AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, 260, 1, -14), Size = UDim2.fromOffset(228, 46),
-		BorderSizePixel = 0, Parent = gui,
-	}, { corner(8), stroke("Stroke") })
-	themed(toast, "BackgroundColor3", "Panel")
-	local icon = create("Frame", {
-		Position = UDim2.fromOffset(10, 11), Size = UDim2.fromOffset(24, 24), BackgroundTransparency = 1, Parent = toast,
-	}, { corner(12), stroke("Dim") })
-	label({ Text = "✓", TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1), Parent = icon }, "Dim")
-	label({ Text = title, Font = FONT_BOLD, TextSize = 10, Position = UDim2.fromOffset(44, 7), Size = UDim2.new(1, -52, 0, 14), Parent = toast })
-	label({
-		Text = text, TextSize = 9, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top,
-		Position = UDim2.fromOffset(44, 21), Size = UDim2.new(1, -52, 0, 22), Parent = toast,
-	}, "Dim")
-	TweenService:Create(toast, TweenInfo.new(0.35, Enum.EasingStyle.Quint), { Position = UDim2.new(1, -14, 1, -14) }):Play()
-	task.delay(seconds or 4, function()
-		local t = TweenService:Create(toast, TweenInfo.new(0.3, Enum.EasingStyle.Quint), { Position = UDim2.new(1, 260, 1, -14) })
-		t:Play()
-		t.Completed:Wait()
-		toast:Destroy()
-	end)
-end
-
-track(UserInputService.InputBegan:Connect(function(input, processed)
-	if processed or listening or swallowKey then return end
-	if input.KeyCode == CONFIG.MenuKey then
-		root.Visible = not root.Visible
-		closePopup()
-		refreshBackdrop()
-	end
-end))
-
-bindTheme(paintTabs)
-applyTheme()
-refreshBackdrop()
-matchaNotify("Luke enhancements", "dev version — all features loaded. Press " .. CONFIG.MenuKey.Name .. " to toggle.", 4)
-	end) -- pcall matcha
-	if not okMatcha then warn('[Luke] Matcha UI failed: ', errMatcha) end
-end)
-
 
 local warned={}
 U.prof={on=false,t={},n={},mx={}}
@@ -8104,6 +7110,7 @@ if IS_TOUCH and h.Jump then vert+=1 end
 local sp=O("FlySpeed")or 60
 local vel=dir*sp+Vector3.new(0,vert*sp,0)
 r.AssemblyLinearVelocity=vel
+-- hybrid CFrame so fly still works when the game zeros velocity (common before round / lobby lock)
 r.CFrame=r.CFrame+vel*dt
 elseif move.flying then
 move.flying=false
@@ -8656,6 +7663,7 @@ local nsStarted=false
 local nsCache,nsCacheT=nil,0
 local nsLast=setmetatable({},{__mode="k"})
 local nsOrig=setmetatable({},{__mode="k"})
+-- mapa de reemplazos: nombre real -> nombre spoof (cache corto)
 local function nsMap()
 if nsCache and(os.clock()-nsCacheT)<0.35 then return nsCache end
 local m={}
@@ -8668,6 +7676,7 @@ if T("NSUserOn")then
 local u=O("NSUser")
 if type(u)=="string"and u~=""then
 add(LP.Name,u)
+-- tambien si la UI muestra el display name del local
 if LP.DisplayName and LP.DisplayName~=LP.Name then add(LP.DisplayName,u)end
 end
 end
@@ -8675,6 +7684,7 @@ if T("NSLocalOn")then
 local d=O("NSLocal")
 if type(d)=="string"and d~=""then
 add(LP.DisplayName,d)
+-- si solo spoofean display, el username real sigue apareciendo en algunos sitios
 if not T("NSUserOn")or(O("NSUser")or"")==""then add(LP.Name,d)end
 end
 end
@@ -8785,6 +7795,19 @@ roots[#roots+1]=workspace
 roots[#roots+1]=game:GetService("Lighting")
 pcall(function()roots[#roots+1]=game:GetService("ReplicatedStorage")end)
 pcall(function()roots[#roots+1]=game:GetService("StarterGui")end)
+pcall(function()roots[#roots+1]=Players end)
+pcall(function()
+local tcs=game:GetService("TextChatService")
+if tcs then roots[#roots+1]=tcs end
+end)
+pcall(function()
+local teams=game:GetService("Teams")
+if teams then roots[#roots+1]=teams end
+end)
+pcall(function()
+local sg=game:GetService("StarterPlayer")
+if sg then roots[#roots+1]=sg end
+end)
 for _,r in ipairs(roots)do
 task.spawn(function()
 local ok,list=pcall(function()return r:GetDescendants()end)
@@ -8837,12 +7860,18 @@ for _,p in ipairs(Players:GetPlayers())do if p~=LP then setName(p,p.DisplayName)
 end
 F.nsStart()
 if F.nsStarted()then
-if os.clock()-(F.nsLastScan or 0)>3 then F.nsLastScan=os.clock()F.nsSig=""end
+-- rescan more often so names appear in new UI (scoreboard, killfeed, menus, etc.)
+if os.clock()-(F.nsLastScan or 0)>1.2 then F.nsLastScan=os.clock()F.nsSig=""end
 F.nsClear()
 local parts={}
 for _,pr in ipairs(F.nsMap())do parts[#parts+1]=pr[1].."="..pr[2]end
 local sig=table.concat(parts,"|")
 if sig~=F.nsSig then F.nsSig=sig;F.nsRescan()end
+-- force a light rescan periodically even if map unchanged (new labels appear)
+if os.clock()-(F.nsForceScan or 0)>2.5 then
+F.nsForceScan=os.clock()
+F.nsRescan()
+end
 end
 end
 local spam={last=0,idx=0}
