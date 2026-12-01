@@ -172,7 +172,10 @@ local openInner=create("Frame",{BackgroundColor3=Color3.fromRGB(20,20,20),Backgr
 corner(openInner,9)
 local openText=create("TextButton",{AutoButtonColor=false,BackgroundTransparency=1,BorderSizePixel=0,Font=Enum.Font.Ubuntu,Size=UDim2.fromScale(1,1),Text="Open",TextColor3=Color3.fromRGB(255,255,255),TextSize=14,TextXAlignment=Enum.TextXAlignment.Center,TextYAlignment=Enum.TextYAlignment.Center,TextStrokeTransparency=0.5,ZIndex=7},openInner)
 openText.Activated:Connect(function()
-if activeWindow then activeWindow.Visible=not activeWindow.Visible end
+if activeWindow then
+ activeWindow.Visible=not activeWindow.Visible
+ if U.syncSkinMenuNow then U.syncSkinMenuNow() end
+end
 end)
 table.insert(connections,game:GetService("RunService").Heartbeat:Connect(function()
 openText.Text=(SWAP_LABEL and activeWindow and activeWindow.Visible)and"Close"or"Open"
@@ -1548,14 +1551,6 @@ hideTip()hideBind()closeDD()closeConfig()
 local i=table.find(TABS,name)
 if i then TweenService:Create(underline,TweenInfo.new(0.15),{Position=UDim2.fromOffset(3+(i-1)*TAB_W,88)}):Play() end
 U._activeTab=name
--- Cosmetics tab hosts the skin browser permanently (never closed on tab switch)
-if name=="Cosmetics" then
- if not U.skinLoaded and F.loadSkinChanger then
-  task.defer(function() F.loadSkinChanger() end)
- elseif F.skinMenuOpen then
-  task.defer(F.skinMenuOpen)
- end
-end
 end
 for i,name in ipairs(TABS)do
 local glow=create("Frame",{Name=name.."Glow",BackgroundColor3=M.Glow,BorderSizePixel=0,Position=UDim2.fromOffset(3+(i-1)*TAB_W,60),Size=UDim2.fromOffset(TAB_W,28),Visible=false},win)
@@ -1567,7 +1562,6 @@ local page=create("ScrollingFrame",{Name=name.."Page",BackgroundTransparency=1,B
 create("UIListLayout",{Padding=UDim.new(0,GAP),SortOrder=Enum.SortOrder.LayoutOrder},page)
 create("UIPadding",{PaddingTop=UDim.new(0,3),PaddingLeft=UDim.new(0,2),PaddingBottom=UDim.new(0,8)},page)
 pages[name]=page
-if name=="Cosmetics" then U.cosmeticsPage=page end
 scrollThumb(page,1,(name=="Whitelist"or name=="Teleport")and{box=12.5,thumbW=7.4,always=true,inset=2.8,color=Color3.fromRGB(104,106,110)}or nil)
 if BUILD[name]then BUILD[name]({page=page,n=0,tab=name})else buildSpecPage(page,name)end
 end
@@ -1581,7 +1575,6 @@ if stale then stale:Destroy()end
 table.clear(keyed)
 local ok,res=pcall(buildMain)
 if not ok then
-warn("[Luke] Main menu failed:",res)
 placeValue.Text="Error - check console (F9)"
 return
 end
@@ -1845,8 +1838,19 @@ label({Text=text,TextSize=11,Position=UDim2.fromOffset(10,0),Size=UDim2.new(1,-1
 task.delay(duration or 4,function()if toast.Parent then toast:Destroy()end end)
 end
 function Lib:IsOpen()return activeWindow~=nil and activeWindow.Visible==true end
+local function syncSkinMenuNow()
+local open=activeWindow~=nil and activeWindow.Visible==true
+-- hide/show instantly with the main menu (no 0.5s wait)
+if U._skinMenuGui and U._skinMenuGui.Parent then
+ pcall(function()U._skinMenuGui.Enabled=open end)
+end
+end
+U.syncSkinMenuNow=syncSkinMenuNow
 function Lib:Toggle()
-if activeWindow then activeWindow.Visible=not activeWindow.Visible end
+if activeWindow then
+ activeWindow.Visible=not activeWindow.Visible
+ syncSkinMenuNow()
+end
 end
 function Lib:Unload()
 if Lib.Unloaded then return end
@@ -1885,6 +1889,7 @@ if processed then return end
 if input.UserInputType==Enum.UserInputType.Keyboard then
 if input.KeyCode==menuKey then
 activeWindow.Visible=not activeWindow.Visible
+if U.syncSkinMenuNow then U.syncSkinMenuNow() end
 elseif input.KeyCode==killKey then
 if U.Unload then U.Unload()else Lib:Unload()end
 return
@@ -2427,7 +2432,6 @@ if good(data)then break end
 task.wait(1)
 end
 if not good(data)then
-warn("[LukeEnhancements] valorant: could not download "..url)
 return nil
 end
 if ext~="obj"and data:sub(1,1)=="<"then return nil end
@@ -3434,19 +3438,23 @@ do
 do
 local cos=Tabs.Cosmetics:AddLeftGroupbox("cosmetics")
 cos:AddLabel("only you can see the cosmetics!",true)
-cos:AddToggle("EnableCosmetics",{Text="enable cosmetics",Default=false,Tooltip="Applies your selected skins/charms/finishers in-game. Off = skins not applied, selection stays saved.",Callback=function(v)
+cos:AddToggle("EnableCosmetics",{Text="enable cosmetics",Default=false,Tooltip="On = load skins and open the cosmetic menu. Off = close menu; selection stays saved and can be turned back on.",Callback=function(v)
 if U.skinSilent then return end
 U.cosmeticsEnabled=v==true
 if v then
-if not U.skinLoaded and F.loadSkinChanger then F.loadSkinChanger()
-elseif U.skinLoaded and F.skinReapply then F.skinReapply() end
+if not U.skinLoaded and F.loadSkinChanger then
+F.loadSkinChanger()
+elseif U.skinLoaded then
+if F.skinReapply then F.skinReapply() end
+if F.skinMenuOpen then F.skinMenuOpen() end
+end
 else
-if F.skinDisable then F.skinDisable() end
+if F.skinMenuClose then F.skinMenuClose() end
 end
 if F.saveSkinState then F.saveSkinState() end
 end})
 cos:AddToggle("UnlockAllWeapons",{Text="unlock all weapons",Default=false,Tooltip="Client-side only: shows every weapon as owned in your inventory UI.",Callback=function()if F.skinReplicate then F.skinReplicate()end end})
-cos:AddLabel("skin browser stays in this tab — customize below",true)
+cos:AddLabel("only you can see the cosmetics!",true)
 end
 local n=Tabs.Spoofer:AddLeftGroupbox("name spoofer")
 n:AddLabel("only you can see the name spoof!",true)
@@ -10484,9 +10492,11 @@ end
 do
 local _menu
 local function _closeMenu()
--- Docked Cosmetics browser must never be destroyed (it lives inside the tab)
-if U._cosmeticsDocked then return end
-if _menu then pcall(function()_menu:Destroy()end)_menu=nil end
+if _menu then
+ if U._skinMenuGui==_menu then U._skinMenuGui=nil end
+ pcall(function()_menu:Destroy()end)
+ _menu=nil
+end
 end
 local _kinds={"Skin","Wrap","Charm","Finisher"}
 local _selW,_selK=nil,"Skin"
@@ -10690,17 +10700,8 @@ return true
 end
 _undo[#_undo+1]=function()F.skinEquipKeyword=nil;F.skinRestoreKeyword=nil end
 local function _openMenu()
-if not _alive then return end
--- Already permanently docked into Cosmetics tab
-if U._cosmeticsDocked and U._cosmeticsMain and U._cosmeticsMain.Parent then
- return
-end
--- If a floating copy exists and the Cosmetics page is ready, rebuild docked
-if U._cosmeticsMain and U._cosmeticsMain.Parent and not U._cosmeticsDocked and U.cosmeticsPage then
- pcall(function() U._cosmeticsMain:Destroy() end)
- U._cosmeticsMain=nil
-end
 _closeMenu()
+if not _alive then return end
 local weapons={}
 local _hideW={["elixir"]=true,["scepter"]=true,["rng dice"]=true,["rngdice"]=true,["glass cannon"]=true,["glasscannon"]=true,["missing wrap"]=true,["missingwrap"]=true}
 -- sorted by category: primary, secondary, melee, utility (alphabetical inside each one)
@@ -10745,15 +10746,11 @@ end
 local lastSig,lastEq=sortW()
 if lastEq and table.find(weapons,lastEq)then _selW=lastEq end
 if not _selW or not table.find(weapons,_selW)then _selW=weapons[1]end
--- Prefer docking into Cosmetics tab page so the browser always lives in that empty space
-local dock=U.cosmeticsPage
-local gui
-if dock then
- gui=dock
-else
- gui=newScreenGui("LukeCosmeticChanger",900)
-end
+local gui=newScreenGui("LukeCosmeticChanger",900)
 _menu=gui
+U._skinMenuGui=gui
+gui.Enabled=(Library and Library:IsOpen())and true or false
+_undo[#_undo+1]=function()if U._skinMenuGui==gui then U._skinMenuGui=nil end end
 local function mk(class,props,parent)
 local o=Instance.new(class)
 for k,v in pairs(props)do o[k]=v end
@@ -10766,27 +10763,9 @@ local C_WIN,C_EDGE,C_INNER,C_FIELD,C_GRID=Color3.fromRGB(24,24,24),Color3.fromRG
 local C_ACCENT=Color3.fromRGB(78,110,178)
 local C_SEL,C_UNSEL=Color3.fromRGB(34,89,25),Color3.fromRGB(51,51,51)
 local function stroke(o,c,t)return mk("UIStroke",{Color=c or Color3.new(0,0,0),Thickness=t or 1,ApplyStrokeMode=Enum.ApplyStrokeMode.Border},o)end
-local main
-if U._cosmeticsDocked and U._cosmeticsMain and U._cosmeticsMain.Parent then
- return
-end
-local docked=dock~=nil
-main=mk("Frame",{
- Name="LukeCosmeticDock",
- Size=docked and UDim2.new(1,-4,0,560) or UDim2.fromOffset(669,654),
- AnchorPoint=docked and Vector2.new(0,0) or Vector2.new(.5,.5),
- Position=docked and UDim2.fromOffset(0,0) or UDim2.fromScale(.5,.5),
- BackgroundColor3=C_WIN,
- BorderSizePixel=0,
- Active=true,
- Draggable=not docked,
- LayoutOrder=50,
-},gui)
-U._cosmeticsMain=main
-U._cosmeticsDocked=docked
+local main=mk("Frame",{Size=UDim2.fromOffset(669,654),AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),BackgroundColor3=C_WIN,BorderSizePixel=0,Active=true,Draggable=true},gui)
 stroke(main,C_EDGE)
-if IS_TOUCH and not docked then mk("UIScale",{Scale=.6},main)
-elseif docked then mk("UIScale",{Scale=IS_TOUCH and 0.5 or 0.68},main) end
+if IS_TOUCH then mk("UIScale",{Scale=.6},main)end
 mk("TextLabel",{Text="Cosmetic Changer",Size=UDim2.new(1,0,0,27),BackgroundTransparency=1,TextColor3=Color3.fromRGB(235,235,235),Font=FONT,TextSize=14},main)
 local inner=mk("Frame",{Position=UDim2.fromOffset(10,27),Size=UDim2.fromOffset(649,618),BackgroundColor3=C_INNER,BorderSizePixel=0},main)
 stroke(inner)
@@ -11011,39 +10990,39 @@ table.clear(_eq)
 _eq.Dances=d
 after();buildW();buildC()
 end)
-clsBtn.Visible=not docked
 clsBtn.MouseButton1Click:Connect(function()
-if not docked then _closeMenu() end
+_closeMenu()
+U.skinSilent=true
+pcall(function()if Toggles.EnableCosmetics then Toggles.EnableCosmetics:SetValue(false)end end)
+U.skinSilent=false
 end)
 buildW()
 buildC()
 if F.valorant and F.valorant.preload then
 F.valorant.preload("jett",function()if _menu==gui then buildW();buildC()end end)
 end
--- Follow equipped weapon; docked browser stays forever in Cosmetics tab
+-- only shows while the Luke menu is open and follows the weapon you have equipped
 task.spawn(function()
-while _alive and U._cosmeticsMain and U._cosmeticsMain.Parent do
- if not docked then
-  pcall(function() if gui and gui:IsA("ScreenGui") then gui.Enabled=Library:IsOpen() end end)
- end
- local visible=docked or (gui and gui:IsA("ScreenGui") and gui.Enabled)
- if visible then
-  local s2,e2=sortW()
-  if s2~=lastSig or e2~=lastEq then
-   lastSig,lastEq=s2,e2
-   if e2 and table.find(weapons,e2)then _selW=e2 end
-   buildW()
-   buildC()
-  end
- end
- task.wait(0.5)
+while _menu==gui and _alive do
+local open=Library and Library:IsOpen()
+if gui.Enabled~=open then gui.Enabled=open end
+if open then
+local s2,e2=sortW()
+if s2~=lastSig or e2~=lastEq then
+lastSig,lastEq=s2,e2
+if e2 and table.find(weapons,e2)then _selW=e2 end
+buildW()
+buildC()
+end
+end
+task.wait(0.15)
 end
 end)
 end
 F.skinMenuOpen=_openMenu
 F.skinMenuClose=_closeMenu
 _undo[#_undo+1]=function()F.skinMenuOpen=nil;F.skinMenuClose=nil;_closeMenu()end
-task.defer(_openMenu) -- always dock/open the browser into Cosmetics tab
+if _openOnLoad and Toggles.EnableCosmetics and Toggles.EnableCosmetics.Value then task.defer(_openMenu)end
 end
 do
 local weapons={}
