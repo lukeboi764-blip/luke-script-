@@ -42,66 +42,15 @@ local Camera=Workspace.CurrentCamera
 while not Camera do task.wait(0.1);Camera=Workspace.CurrentCamera end
 local U={conns={},cleanups={},dead=false,guis={},nop=function()end}
 genv.LukeEnhancements=U
--- Air Slide FFlag guard:
---  ON  -> allow setfflag for the two flags and apply the high values
---  OFF -> block ANY setfflag to those two flags until YOU turn Air Slide back on
--- Uses the executor's original setfflag so re-running the script never double-wraps.
-local AIR_FLAG="ExtraFloorRaycastDistanceHipHeightPercent"
-local AIR_FPS_FLAG="TaskSchedulerTargetFps"
-local airFlagState=genv.__LukeFFlagState or {}
-if airFlagState.original==nil then airFlagState.original=genv.setfflag end
-if airFlagState.enabled==nil then airFlagState.enabled=false end
-genv.__LukeFFlagState=airFlagState
-local rawSetFFlag=airFlagState.original
-U.airSlideActive=airFlagState.enabled==true
-local function installAirSlideGuard()
- if type(rawSetFFlag)~="function" then return false end
- genv.__LukeFFlagGuard=true
- genv.setfflag=function(name,...)
-  local key=tostring(name)
-  if (key==AIR_FLAG or key==AIR_FPS_FLAG) and not airFlagState.enabled then
-   return -- blocked while Air Slide is off
-  end
-  return rawSetFFlag(name,...)
+-- Restore setfflag if a previous Luke version wrapped it (no more FFlag air slide)
+pcall(function()
+ local st=genv.__LukeFFlagState
+ if st and type(st.original)=="function" then
+  genv.setfflag=st.original
  end
- return true
-end
-installAirSlideGuard()
--- Apply or clear Air Slide. When off, flags stay blocked until the user enables again.
-function U.setAirSlide(on)
- on=on and true or false
- U.airSlideActive=on
- airFlagState.enabled=on
- genv.__LukeFFlagState=airFlagState
- if type(rawSetFFlag)~="function" then
-  return false,"setfflag not available"
- end
- installAirSlideGuard()
- if on then
-  local ok,err=pcall(function()
-   -- must go through the live genv.setfflag so enabled=true is respected
-   genv.setfflag(AIR_FLAG,"99999999999")
-   genv.setfflag(AIR_FPS_FLAG,"999999999999999999999")
-  end)
-  if ok then print("[Luke] Air Slide ON (FFlags applied)") else warn("[Luke] Air Slide apply failed:",err) end
-  return ok,err
- end
- -- OFF: block first, then try to clear via the ORIGINAL function (bypass) so the effect actually stops
- airFlagState.enabled=false
- local okClear=pcall(function()
-  rawSetFFlag(AIR_FLAG,"0")
-  -- FPS flag: leave alone if clearing fails; blocking still prevents others from setting it
-  pcall(rawSetFFlag,AIR_FPS_FLAG,"60")
- end)
- print("[Luke] Air Slide OFF (FFlags blocked until you enable again)")
- return true
-end
-function U.FixAirSlide(force)
- if force then return U.setAirSlide(false) end
- return true
-end
--- default: blocked on load
-pcall(function() U.setAirSlide(false) end)
+ genv.__LukeFFlagState=nil
+ genv.__LukeFFlagGuard=nil
+end)
 local function bind(sig,fn)
 local c=sig:Connect(fn)
 U.conns[#U.conns+1]=c
@@ -1058,7 +1007,7 @@ end
 if t._colors then inset=swatchRow(row,t._colors,inset)end
 end
 local MODE_SHORT={Hold="H",Toggle="T",Always="A"}
-local NEXT_MODE={Hold="Toggle",Toggle="Always",Always="Hold"}
+local NEXT_MODE={Hold="Toggle",Toggle="Always",Always="Toggle"}
 function Builders.Label(ctx,spec)
 local o=spec.Obj
 local textW=COL_W-16
@@ -1080,23 +1029,32 @@ row.Size=UDim2.fromOffset(COL_W,measure())
 end
 if hasKey then
 local bind=o._bind
-local btn=button({Name="KeyButton",Text="",TextSize=10,TextColor3=Color3.fromHex("#1b2431"),BackgroundColor3=M.Button,Size=UDim2.fromOffset(81,22),Position=UDim2.new(1,-87,0.5,-11)},row)
+local btn=button({Name="KeyButton",Text="",TextSize=9,TextColor3=Color3.fromHex("#1b2431"),BackgroundColor3=M.Button,Size=UDim2.fromOffset(96,22),Position=UDim2.new(1,-102,0.5,-11)},row)
 corner(btn,3)
 local function refresh(active)
-local shown=active and"..."or bindDisplay(keyOf(bind)or(bind.Value~="None"and bindFromName(bind.Value))or nil)
-if not active and not bind.IsMenu then shown=shown.." ["..(MODE_SHORT[bind.Mode]or"?").."]"end
-btn.Text=shown
+local keyName=active and"..."or bindDisplay(keyOf(bind)or(bind.Value~="None"and bindFromName(bind.Value))or nil)
+if not keyName or keyName==""then keyName="None"end
+if not active and not bind.IsMenu then
+local mode=bind.Mode=="Always"and"Always"or"Toggle"
+btn.Text=keyName.." | "..mode
+else
+btn.Text=keyName
+end
 end
 bind._view=function()refresh(false)end
 refresh(false)
+-- left click: bind key (same idea as swiftnoob key button)
 btn.MouseButton1Click:Connect(function()
 startListening(function(active)refresh(active)end,function(kc)
-bind:SetValue({kc and kc.Name or"None"})
+bind:SetValue({kc and kc.Name or"None", bind.Mode=="Always"and"Always"or"Toggle"})
 end,not bind.IsMenu)
 end)
+-- right click / long-press style: cycle Always <-> Toggle (swiftnoob-style mode switch)
 btn.MouseButton2Click:Connect(function()
 if bind.IsMenu then return end
-bind:SetValue({bind.Value,NEXT_MODE[bind.Mode]or"Hold"})
+local nextMode=(bind.Mode=="Always")and"Toggle"or"Always"
+bind:SetValue({bind.Value,nextMode})
+refresh(false)
 end)
 elseif hasColors then
 swatchRow(row,o._colors,6)
@@ -3374,10 +3332,7 @@ g:AddSlider("SpeedVel",{Text="velocity speed",Default=32,Min=8,Max=300,Rounding=
 g:AddToggle("Noclip",{Text="noclip",Default=false})
 g:AddToggle("Bhop",{Text="bunnyhop",Default=false})
 g:AddToggle("HyperSlide",{Text="hyper slide",Default=false,Tooltip="Invisible ceiling + zero slide cooldown (Rivals)"})
-g:AddToggle("AirSlide",{Text="air slide",Default=false,Tooltip="ON = apply FFlags. OFF = clear + block both FFlags until you turn this back on.",Callback=function(v)
-local ok,err=U.setAirSlide(v==true)
-if not ok and err then notify(tostring(err),4) end
-end})
+g:AddToggle("AirSlide",{Text="air slide",Default=false,Tooltip="Client-side air slide (no FFlags). Lets you slide in the air via a hidden floor plate + zero slide cooldown. Turns off cleanly with the toggle."})
 local f=Tabs.Move:AddRightGroupbox("other")
 f:AddToggle("FlyOn",{Text="flight / fly hack",Default=false})
 :AddKeyPicker("FlyKey",{Default="F",Mode="Toggle",Text="fly",SyncToggleState=true})
@@ -3570,30 +3525,31 @@ end
 end)
 end
 do
-local u=Tabs.Settings:AddRightGroupbox("game utilities")
+local u=Tabs.Settings:AddRightGroupbox("extras")
 u:AddButton({Text="rejoin server",Func=function()F.rejoin()end})
 u:AddButton({Text="server hop",Func=function()F.hop()end})
-u:AddToggle("AutoExecute",{Text="auto execute",Default=false,Tooltip="Runs this script automatically when you join a game. Needs the script saved as 'Luke Enhancements.txt' in your executor workspace folder.",Callback=function(v)if F.autoExec then F.autoExec(v)end end})
 u:AddButton({Text="unload",Func=function()F.unload()end})
+u:AddToggle("AutoExecute",{Text="auto execute",Default=false,Tooltip="Runs this script automatically when you join a game. Needs the script saved as 'Luke Enhancements.txt' in your executor workspace folder.",Callback=function(v)if F.autoExec then F.autoExec(v)end end})
 local m=Tabs.Settings:AddLeftGroupbox("menu")
 m:AddLabel("menu bind"):AddKeyPicker("MenuKeybind",{Default="RightShift",NoUI=true,Text="menu keybind"})
 Library.ToggleKeybind=Options.MenuKeybind
-local ek=Tabs.Settings:AddLeftGroupbox("edit keybinds")
-ek:AddButton({Text="refresh mobile toggles",Func=function()
-if not U.setMobileButton then return end
+m:AddButton({Text="edit keybinds",Tooltip="only on mobile",Func=function()
+if not IS_TOUCH and not U.setMobileButton then
+notify("only on mobile",2)
+return
+end
+if U.setMobileButton then
 for _,t in pairs(Toggles) do
 local bind=t and t._bind
-local pin=bind and bind.Mode=="Toggle"
+local pin=bind and (bind.Mode=="Toggle" or bind.Mode=="Always")
 U.setMobileButton(t,pin==true)
 end
-notify("mobile toggles refreshed",2)
+end
+if U.mobileDock then
+U.mobileDock.Visible=true
+end
+notify("edit keybinds (only on mobile)",2)
 end})
-ek:AddButton({Text="clear mobile toggles",Func=function()
-if not U.setMobileButton then return end
-for _,t in pairs(Toggles) do U.setMobileButton(t,false) end
-notify("mobile toggles cleared",2)
-end})
-ek:AddLabel("Pin a toggle: set its keybind mode to Toggle, then Refresh.")
 ThemeManager:SetLibrary(Library)
 SaveManager:SetLibrary(Library)
 SaveManager:IgnoreThemeSettings()
@@ -7381,6 +7337,75 @@ do
   U.hyperSlideLoading=false
  end
 end
+-- Air Slide (NO FFlags): invisible floor plate under you when airborne so slide raycasts hit,
+-- plus zero slide cooldown. Fully client-side; toggling off destroys the plate immediately.
+do
+ local on=T("AirSlide")
+ if on and r and h then
+  -- shared mechanics controller with hyper slide if already loaded
+  if not U.airSlideMech and not U.airSlideLoading then
+   U.airSlideLoading=true
+   task.spawn(function()
+    local mech=U.hyperSlideMech
+    if not mech then
+     local ok1,scripts=pcall(function()return LP:WaitForChild("PlayerScripts",8)end)
+     local ctrl=ok1 and scripts and scripts:FindFirstChild("Controllers")
+     local m=ctrl and ctrl:FindFirstChild("MechanicsController")
+     if m then
+      local ok2,mod=pcall(require,m)
+      if ok2 then mech=mod; U.hyperSlideMech=mod end
+     end
+    end
+    U.airSlideMech=mech
+    U.airSlideLoading=false
+   end)
+  end
+  local mech=U.airSlideMech or U.hyperSlideMech
+  if mech and type(mech)=="table" then
+   if mech._sliding_cooldown and mech._sliding_cooldown>0 then
+    mech._sliding_cooldown=0
+   end
+   -- some builds expose grounded/sliding flags — keep slide usable mid-air
+   pcall(function()
+    if mech._is_sliding==false and h.FloorMaterial==Enum.Material.Air and h.MoveDirection.Magnitude>0.1 then
+     -- do not force _is_sliding true (can desync); floor plate is enough for raycasts
+    end
+   end)
+  end
+  -- floor plate: only when actually in the air
+  local inAir=(h.FloorMaterial==Enum.Material.Air) or (h:GetState()==Enum.HumanoidStateType.Freefall) or (h:GetState()==Enum.HumanoidStateType.Jumping)
+  if inAir then
+   if not U.airSlideFloor or not U.airSlideFloor.Parent then
+    local floor=Instance.new("Part")
+    floor.Name="LukeAirSlideFloor"
+    floor.Size=Vector3.new(6,0.4,6)
+    floor.Anchored=true
+    floor.CanCollide=true
+    floor.Transparency=1
+    floor.CanQuery=true
+    floor.CanTouch=false
+    floor.Material=Enum.Material.SmoothPlastic
+    floor.Parent=Workspace
+    U.airSlideFloor=floor
+   end
+   -- sit just under the feet so hip/floor raycasts register ground without a hard land
+   local hip=h.HipHeight or 2
+   U.airSlideFloor.CFrame=CFrame.new(r.Position.X, r.Position.Y - hip - 0.35, r.Position.Z)
+  else
+   if U.airSlideFloor then
+    pcall(function()U.airSlideFloor:Destroy()end)
+    U.airSlideFloor=nil
+   end
+  end
+ else
+  if U.airSlideFloor then
+   pcall(function()U.airSlideFloor:Destroy()end)
+   U.airSlideFloor=nil
+  end
+  U.airSlideMech=nil
+  U.airSlideLoading=false
+ end
+end
 if T("JumpOn")then
 if not move.jump then move.jump={h.UseJumpPower,h.JumpPower}end
 h.UseJumpPower=true
@@ -7939,8 +7964,42 @@ if not changed then return text end
 out[#out+1]=text:sub(pos)
 return table.concat(out)
 end
+local function nsMap()
+local now=os.clock()
+if nsCache and(now-nsCacheT)<0.35 then return nsCache end
+local m={}
+local function add(from,to)
+if type(from)~="string"or from==""then return end
+if type(to)~="string"or to==""then return end
+if from:lower()==to:lower()then return end
+m[#m+1]={from,to}
+end
+if T("NSUserOn")then
+add(LP.Name,O("NSUser"))
+end
+if T("NSLocalOn")then
+add(LP.DisplayName,O("NSLocal"))
+-- some UIs show the username as the "display" label
+add(LP.Name,O("NSLocal"))
+end
+if T("NSOtherOn")then
+local rep=O("NSOther")
+if type(rep)=="string"and rep~=""then
+for _,p in ipairs(Players:GetPlayers())do
+if p~=LP then
+add(p.Name,rep)
+add(p.DisplayName,rep)
+end
+end
+end
+end
+nsCache,nsCacheT=m,now
+return m
+end
 local function nsFix(o)
-local t=o.Text
+if not o or not o.Parent then return end
+local okT,t=pcall(function()return o.Text end)
+if not okT or type(t)~="string"then return end
 local m=nsMap()
 local base=t
 if nsLast[o]and t==nsLast[o]then base=nsOrig[o]end
@@ -7968,14 +8027,25 @@ local sg=o:FindFirstAncestorWhichIsA("ScreenGui")
 return sg~=nil and nsOwnGui[sg.Name]==true
 end
 local function nsWatch(o)
-if nsSeen[o]or not(o:IsA("TextLabel")or o:IsA("TextButton")or o:IsA("TextBox"))then return end
+if not o or nsSeen[o] then return end
+local okType,isText=pcall(function()
+return o:IsA("TextLabel")or o:IsA("TextButton")or o:IsA("TextBox")
+end)
+if not okType or not isText then return end
 if nsOwn(o)then return end
 nsSeen[o]=true
+pcall(function()
 if not(o:IsA("TextBox")and o:IsFocused())then nsFix(o)end
-nsConns[#nsConns+1]=o:GetPropertyChangedSignal("Text"):Connect(function()
+end)
+local okC,conn=pcall(function()
+return o:GetPropertyChangedSignal("Text"):Connect(function()
+pcall(function()
 if o:IsA("TextBox")and o:IsFocused()then return end
 nsFix(o)
 end)
+end)
+end)
+if okC and conn then nsConns[#nsConns+1]=conn end
 end
 -- los juegos tambien piden el nombre por id: se cambia en todas las llamadas
 local nsAsyncHooked=false
@@ -8026,7 +8096,7 @@ end
 local function nsRescan()
 nsCache=nil
 for o in pairs(nsSeen)do
-if o.Parent then nsFix(o)end
+if o and o.Parent then pcall(nsFix,o)end
 end
 end
 function F.nameApply()
@@ -11990,6 +12060,8 @@ for _,fn in ipairs(U.cleanups)do pcall(fn)end
 if U.skinUndo then local su=U.skinUndo;U.skinUndo=nil;U.skinLoaded=false;pcall(su)end
 if U.hyperSlideCeiling then pcall(function()U.hyperSlideCeiling:Destroy()end);U.hyperSlideCeiling=nil end
 U.hyperSlideMech=nil;U.hyperSlideLoading=false
+if U.airSlideFloor then pcall(function()U.airSlideFloor:Destroy()end);U.airSlideFloor=nil end
+U.airSlideMech=nil;U.airSlideLoading=false
 if U.mobileDock then pcall(function()U.mobileDock:Destroy()end);U.mobileDock=nil end
 for _,hl in pairs(chams)do pcall(function()hl:Destroy()end)end
 for prop,saved in pairs(worldOrig)do pcall(function()Lighting[prop]=saved.v end)end
