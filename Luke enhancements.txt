@@ -29,32 +29,23 @@ local Camera=Workspace.CurrentCamera
 while not Camera do task.wait(0.1);Camera=Workspace.CurrentCamera end
 local U={conns={},cleanups={},dead=false,guis={},nop=function()end}
 genv.LukeEnhancements=U
--- air slide: blocks scripts that set the floor raycast flag and puts back a sane value if it was already set
+-- Air Slide FFlag guard: writes to these flags are blocked while the toggle is off.
 local AIR_FLAG="ExtraFloorRaycastDistanceHipHeightPercent"
+local AIR_FPS_FLAG="TaskSchedulerTargetFps"
 local rawSetFFlag=genv.setfflag
+local airFlagState=genv.__LukeFFlagState or {enabled=false}
+genv.__LukeFFlagState=airFlagState
+U.airSlideActive=airFlagState.enabled
 pcall(function()
 if type(rawSetFFlag)=="function"and not genv.__LukeFFlagGuard then
 genv.__LukeFFlagGuard=true
 genv.setfflag=function(name,...)
-if tostring(name)==AIR_FLAG then return end
+local key=tostring(name)
+if (key==AIR_FLAG or key==AIR_FPS_FLAG) and not airFlagState.enabled then return end
 return rawSetFFlag(name,...)
 end
 end
 end)
--- 0 is my assumption for "no extra floor raycast distance", not a verified roblox default; restarting the client also reverts it
-function U.fixAirSlide(force)
-if type(rawSetFFlag)~="function"then return false end
-local n
-if type(genv.getfflag)=="function"then
-local ok,cur=pcall(genv.getfflag,AIR_FLAG)
-if ok then n=tonumber(cur)end
-end
-if force or(n and n>1000)then
-return(pcall(rawSetFFlag,AIR_FLAG,"0"))
-end
-return false
-end
-pcall(U.fixAirSlide,false)
 local function bind(sig,fn)
 local c=sig:Connect(fn)
 U.conns[#U.conns+1]=c
@@ -3294,9 +3285,6 @@ sa:AddToggle("SilentFovShow",{Text="visualise fov",Default=false})
 sa:AddToggle("FovSpin",{Text="spin fov (rainbow)",Default=false})
 sa:AddSlider("FovSpinSpeed",{Text="spin speed",Default=10,Min=1,Max=30,Rounding=0})
 sa:AddToggle("FovFilled",{Text="filled fov circle",Default=false})
-local t=Tabs.Combat:AddRightGroupbox("targeting")
-t:AddToggle("TeamCheck",{Text="team check (ignore teammates)",Default=true})
-t:AddDropdown("AimHitbox",{Text="target hitbox",Values={"Head","Torso","Random","Closest Part"},Default="Head"})
 end
 do
 local e=Tabs.Visuals:AddLeftGroupbox("enemy esp")
@@ -3325,9 +3313,6 @@ c:AddLabel("fill color"):AddColorPicker("ChamsFill",{Default=Color3.fromRGB(255,
 c:AddSlider("ChamsFillT",{Text="fill transparency",Default=0.5,Min=0,Max=1,Rounding=2})
 c:AddLabel("outline color"):AddColorPicker("ChamsOutline",{Default=Color3.fromRGB(255,255,255),Title="chams outline"})
 c:AddToggle("ChamsDepth",{Text="visible depth check",Default=false,Tooltip="Hide chams behind walls"})
-local hud=Tabs.Visuals:AddRightGroupbox("target hud card")
-hud:AddToggle("TargetHud",{Text="enable target info hud",Default=false})
-hud:AddSlider("TargetHudScale",{Text="hud scale multiplier",Default=1,Min=0.5,Max=2,Rounding=1})
 local ch=Tabs.Visuals:AddRightGroupbox("custom crosshair")
 ch:AddToggle("CrossHideGame",{Text="remove game crosshair",Default=false,Tooltip="Hides the game's own crosshair / reticle"})
 ch:AddToggle("Cross",{Text="custom crosshair",Default=false}):AddColorPicker("CrossColor",{Default=Color3.fromRGB(0,255,120),Title="crosshair color"})
@@ -3386,16 +3371,68 @@ end
 
 do
 local g=Tabs.Move:AddLeftGroupbox("movement")
-g:AddToggle("SpeedOn",{Text="enable velocity speed",Default=false,Tooltip="Sets your horizontal velocity along your walk direction (no WalkSpeed edits)"})
+g:AddToggle("SpeedOn",{Text="velocity speed",Default=false,Tooltip="Sets your horizontal velocity along your walk direction (no WalkSpeed edits)"})
 g:AddSlider("SpeedVel",{Text="velocity speed",Default=32,Min=8,Max=300,Rounding=0,Suffix=" studs/s"})
 g:AddToggle("Noclip",{Text="noclip",Default=false})
-g:AddToggle("Bhop",{Text="auto bunnyhop (b-hop)",Default=false})
+g:AddToggle("Bhop",{Text="bunnyhop",Default=false})
+local hs=Tabs.Move:AddLeftGroupbox("movement")
+hs:AddToggle("HyperSlide",{Text="hyper slide",Default=false,Tooltip="Rivals only. Keeps the slide cooldown at zero and follows the player with an invisible ceiling.",Callback=function(v)
+if v then
+if game.GameId~=6035872082 then notify("Hyper Slide only works in Rivals",4);task.defer(function()if Toggles.HyperSlide then Toggles.HyperSlide:SetValue(false)end end);return end
+if U.hyperSlideConn then pcall(function()U.hyperSlideConn:Disconnect()end) U.hyperSlideConn=nil end
+U.hyperSlideMech=nil
+U.hyperSlideLoading=true
+task.spawn(function()
+local ok,ctrl=pcall(function()return LP:WaitForChild("PlayerScripts",8):WaitForChild("Controllers",8) end)
+if ok and ctrl then local good,mech=pcall(require,ctrl:WaitForChild("MechanicsController",8));if good then U.hyperSlideMech=mech end end
+U.hyperSlideLoading=false
+end)
+if not U.hyperSlideCeiling then
+local ceiling=Instance.new("Part")
+ceiling.Name="LukeHyperSlideCeiling";ceiling.Size=Vector3.new(8,0.3,8);ceiling.Anchored=true;ceiling.CanCollide=true;ceiling.Transparency=1;ceiling.CanQuery=false;ceiling.CanTouch=false;ceiling.Material=Enum.Material.SmoothPlastic;ceiling.Parent=Workspace
+U.hyperSlideCeiling=ceiling
+end
+U.hyperSlideConn=RunService.Heartbeat:Connect(function()
+if U.dead or not T("HyperSlide") then return end
+local mech=U.hyperSlideMech
+if mech and tonumber(mech._sliding_cooldown) and mech._sliding_cooldown>0 then pcall(function()mech._sliding_cooldown=0 end) end
+local ch=LP.Character;local root=ch and ch:FindFirstChild("HumanoidRootPart")
+if root and U.hyperSlideCeiling then U.hyperSlideCeiling.CFrame=CFrame.new(root.Position+Vector3.new(0,2.42,0)) end
+end)
+else
+if U.hyperSlideConn then pcall(function()U.hyperSlideConn:Disconnect()end) U.hyperSlideConn=nil end
+U.hyperSlideMech=nil;U.hyperSlideLoading=false
+if U.hyperSlideCeiling then pcall(function()U.hyperSlideCeiling:Destroy()end);U.hyperSlideCeiling=nil end
+end
+end})
+onCleanup(function()
+if U.hyperSlideConn then pcall(function()U.hyperSlideConn:Disconnect()end);U.hyperSlideConn=nil end
+if U.hyperSlideCeiling then pcall(function()U.hyperSlideCeiling:Destroy()end);U.hyperSlideCeiling=nil end
+end)
+end
+local air=Tabs.Move:AddLeftGroupbox("air movement")
+air:AddToggle("AirSlide",{Text="air slide",Default=false,Tooltip="Applies the requested floor raycast and scheduler flags. When disabled, further writes to these flags are blocked for this session.",Callback=function(v)
+U.airSlideActive=v and true or false
+airFlagState.enabled=U.airSlideActive
+if type(rawSetFFlag)~="function" then notify("setfflag is not available on this executor",4);return end
+if v then
+local ok,err=pcall(function()
+rawSetFFlag("ExtraFloorRaycastDistanceHipHeightPercent","99999999999")
+rawSetFFlag("TaskSchedulerTargetFps","999999999999999999999")
+end)
+if ok then print("[Delta] FFlags applied.") else warn("[Delta] Failed:",err) end
+else
+-- Restore a conservative value for the floor-raycast flag; scheduler target is left untouched
+-- because its original value is not exposed consistently by executors.
+pcall(rawSetFFlag,"ExtraFloorRaycastDistanceHipHeightPercent","0")
+end
+end})
 local f=Tabs.Move:AddRightGroupbox("other")
 f:AddToggle("FlyOn",{Text="flight / fly hack",Default=false})
 :AddKeyPicker("FlyKey",{Default="F",Mode="Toggle",Text="fly",SyncToggleState=true})
 f:AddSlider("FlySpeed",{Text="flight speed",Default=60,Min=10,Max=300,Rounding=0})
-f:AddToggle("InfJump",{Text="infinite double jumps",Default=false})
-f:AddToggle("JumpOn",{Text="jump power override",Default=false})
+f:AddToggle("InfJump",{Text="inf double jump",Default=false})
+f:AddToggle("JumpOn",{Text="jump power",Default=false})
 f:AddSlider("JumpPower",{Text="jump power",Default=80,Min=20,Max=300,Rounding=0})
 end
 do
@@ -3434,41 +3471,6 @@ elseif F.rapidFire and not(Toggles.RapidFireOn and Toggles.RapidFireOn.Value)the
 end})
 local rf=Tabs.Misc:AddRightGroupbox("rapid fire")
 rf:AddToggle("RapidFireOn",{Text="rapid fire",Default=false,Tooltip="Removes spread / recoil and weapon cooldowns (exact in Rivals, best effort on tool values in other games). Turn off to restore.",Callback=function(v)if F.rapidFire then F.rapidFire(v)end end})
-local hs=Tabs.Misc:AddLeftGroupbox("movement")
-hs:AddToggle("HyperSlide",{Text="hyper slide",Default=false,Tooltip="Rivals only. Keeps the slide cooldown at zero and follows the player with an invisible ceiling.",Callback=function(v)
-if v then
-if game.GameId~=6035872082 then notify("Hyper Slide only works in Rivals",4);task.defer(function()if Toggles.HyperSlide then Toggles.HyperSlide:SetValue(false)end end);return end
-if U.hyperSlideConn then pcall(function()U.hyperSlideConn:Disconnect()end) U.hyperSlideConn=nil end
-U.hyperSlideMech=nil
-U.hyperSlideLoading=true
-task.spawn(function()
-local ok,ctrl=pcall(function()return LP:WaitForChild("PlayerScripts",8):WaitForChild("Controllers",8) end)
-if ok and ctrl then local good,mech=pcall(require,ctrl:WaitForChild("MechanicsController",8));if good then U.hyperSlideMech=mech end end
-U.hyperSlideLoading=false
-end)
-if not U.hyperSlideCeiling then
-local ceiling=Instance.new("Part")
-ceiling.Name="LukeHyperSlideCeiling";ceiling.Size=Vector3.new(8,0.3,8);ceiling.Anchored=true;ceiling.CanCollide=true;ceiling.Transparency=1;ceiling.CanQuery=false;ceiling.CanTouch=false;ceiling.Material=Enum.Material.SmoothPlastic;ceiling.Parent=Workspace
-U.hyperSlideCeiling=ceiling
-end
-U.hyperSlideConn=RunService.Heartbeat:Connect(function()
-if U.dead or not T("HyperSlide") then return end
-local mech=U.hyperSlideMech
-if mech and tonumber(mech._sliding_cooldown) and mech._sliding_cooldown>0 then pcall(function()mech._sliding_cooldown=0 end) end
-local ch=LP.Character;local root=ch and ch:FindFirstChild("HumanoidRootPart")
-if root and U.hyperSlideCeiling then U.hyperSlideCeiling.CFrame=CFrame.new(root.Position+Vector3.new(0,2.42,0)) end
-end)
-else
-if U.hyperSlideConn then pcall(function()U.hyperSlideConn:Disconnect()end) U.hyperSlideConn=nil end
-U.hyperSlideMech=nil;U.hyperSlideLoading=false
-if U.hyperSlideCeiling then pcall(function()U.hyperSlideCeiling:Destroy()end);U.hyperSlideCeiling=nil end
-end
-end})
-onCleanup(function()
-if U.hyperSlideConn then pcall(function()U.hyperSlideConn:Disconnect()end);U.hyperSlideConn=nil end
-if U.hyperSlideCeiling then pcall(function()U.hyperSlideCeiling:Destroy()end);U.hyperSlideCeiling=nil end
-end)
-end
 local ANIM_PRESETS={
 ["gun"]="rbxassetid://107728954756412",["hip bounce"]="rbxassetid://103606174140721",
 ["gangnam style"]="rbxassetid://129764254213842",["ghost floating"]="rbxassetid://112082806790047",
@@ -3515,7 +3517,7 @@ w:AddDropdown("WeatherType",{Text="type",Values={"Rain","Snow","Ash"},Default="R
 w:AddSlider("WeatherRate",{Text="rate",Default=1,Min=0.1,Max=10,Rounding=1,Suffix="x"})
 end
 do
-local an=Tabs.Move:AddRightGroupbox("animation player")
+local an=Tabs.Move:AddRightGroupbox("player animation")
 an:AddToggle("AnimOn",{Text="enable animation",Default=false})
 local names=sortedKeys(ANIM_PRESETS)
 table.insert(names,1,"custom")
@@ -3619,7 +3621,6 @@ do
 local u=Tabs.Settings:AddRightGroupbox("game utilities")
 u:AddButton({Text="rejoin server",Func=function()F.rejoin()end})
 u:AddButton({Text="server hop",Func=function()F.hop()end})
-u:AddButton({Text="performance report",Func=function()U.profile(10)end})
 u:AddToggle("AutoExecute",{Text="auto execute",Default=false,Tooltip="Runs this script automatically when you join a game. Needs the script saved as 'Luke Enhancements.txt' in your executor workspace folder.",Callback=function(v)if F.autoExec then F.autoExec(v)end end})
 u:AddButton({Text="unload",Func=function()F.unload()end})
 local m=Tabs.Settings:AddLeftGroupbox("menu")
@@ -3980,62 +3981,6 @@ cross.root.Rotation=(tick()*(O("CrossSpinSpeed")or 90))%360
 else
 cross.root.Rotation=O("CrossAngle")or 0
 end
-end
-local hud={}
-do
-local f=Instance.new("Frame")
-f.AnchorPoint=Vector2.new(0.5,1)
-f.Position=UDim2.new(0.5,0,1,-130)
-f.Size=UDim2.fromOffset(230,62)
-f.BackgroundColor3=Color3.fromRGB(18,18,22)
-f.BackgroundTransparency=0.1
-f.BorderSizePixel=0
-f.Visible=false
-f.Parent=overlay
-Instance.new("UICorner",f).CornerRadius=UDim.new(0,6)
-hud.scale=Instance.new("UIScale",f)
-local st=Instance.new("UIStroke",f);st.Color=Color3.fromRGB(60,60,70)
-local function label(y,size)
-local l=Instance.new("TextLabel")
-l.BackgroundTransparency=1
-l.Position=UDim2.fromOffset(10,y)
-l.Size=UDim2.new(1,-20,0,size+2)
-l.Font=Enum.Font.Code
-l.TextSize=size
-l.TextColor3=Color3.new(1,1,1)
-l.TextXAlignment=Enum.TextXAlignment.Left
-l.Text=""
-l.Parent=f
-return l
-end
-hud.frame=f
-hud.name=label(6,15)
-hud.info=label(40,12)
-local bg=Instance.new("Frame")
-bg.Position=UDim2.fromOffset(10,26)
-bg.Size=UDim2.new(1,-20,0,8)
-bg.BackgroundColor3=Color3.fromRGB(40,40,46)
-bg.BorderSizePixel=0
-bg.Parent=f
-hud.bar=Instance.new("Frame")
-hud.bar.Size=UDim2.fromScale(1,1)
-hud.bar.BorderSizePixel=0
-hud.bar.Parent=bg
-end
-local function updateHud()
-if not T("TargetHud")then hud.frame.Visible=false;return end
-local tgt=State.aimTarget or State.silentTarget or getTarget(400,"Head","Crosshair",false)
-State.hudTarget=tgt
-if tgt then State.recentKey,State.recentT=tgt.key,tick()end
-if not tgt then hud.frame.Visible=false;return end
-hud.frame.Visible=true
-hud.scale.Scale=O("TargetHudScale")or 1
-local h=tgt.hum
-local frac=math.clamp(h.Health/math.max(h.MaxHealth,1),0,1)
-hud.name.Text=tgt.display..((tgt.player and tgt.display~=tgt.name)and(" (@"..tgt.name..")")or"")
-hud.bar.Size=UDim2.fromScale(frac,1)
-hud.bar.BackgroundColor3=Color3.fromRGB(255,60,60):Lerp(Color3.fromRGB(0,255,90),frac)
-hud.info.Text=string.format("HP %d/%d  |  %d studs",h.Health,h.MaxHealth,(tgt.pos-Camera.CFrame.Position).Magnitude)
 end
 local function playSound(id,vol)
 task.spawn(function()
@@ -7954,8 +7899,7 @@ guard("world",worldStep,dt)
 guard("trigger",triggerStep)
 guard("hits",hitDetectStep)
 guard("extrasH",extrasHeartbeat)
-hudTimer+=dt;chamsTimer+=dt
-if hudTimer>0.1 then hudTimer=0;guard("hud",updateHud)end
+chamsTimer+=dt
 if chamsTimer>0.2 then chamsTimer=0;guard("chams",updateChams);guard("effects",effectsStep);guard("extrasS",extrasSlow,0.2)end
 end)
 bind(RunService.Stepped,function()if not U.dead then guard("noclip",noclipStep)end end)
