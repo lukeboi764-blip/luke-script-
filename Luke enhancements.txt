@@ -42,32 +42,30 @@ local Camera=Workspace.CurrentCamera
 while not Camera do task.wait(0.1);Camera=Workspace.CurrentCamera end
 local U={conns={},cleanups={},dead=false,guis={},nop=function()end}
 genv.LukeEnhancements=U
--- air slide: blocks scripts that set the floor raycast flag and puts back a sane value if it was already set
+-- Air Slide FFlag guard: when Air Slide is OFF both flags are blocked for the whole session
+-- until the user turns Air Slide back on. Original setfflag is preserved across re-exec.
 local AIR_FLAG="ExtraFloorRaycastDistanceHipHeightPercent"
-local rawSetFFlag=genv.setfflag
-pcall(function()
-if type(rawSetFFlag)=="function"and not genv.__LukeFFlagGuard then
-genv.__LukeFFlagGuard=true
-genv.setfflag=function(name,...)
-if tostring(name)==AIR_FLAG then return end
-return rawSetFFlag(name,...)
+local AIR_FPS_FLAG="TaskSchedulerTargetFps"
+local airFlagState=genv.__LukeFFlagState or {}
+if airFlagState.original==nil then airFlagState.original=genv.setfflag end
+airFlagState.enabled=false
+genv.__LukeFFlagState=airFlagState
+local rawSetFFlag=airFlagState.original
+U.airSlideActive=false
+if type(rawSetFFlag)=="function" then
+ genv.__LukeFFlagGuard=true
+ genv.setfflag=function(name,...)
+  local key=tostring(name)
+  if (key==AIR_FLAG or key==AIR_FPS_FLAG) and not airFlagState.enabled then
+   return
+  end
+  return rawSetFFlag(name,...)
+ end
 end
-end
-end)
--- 0 is my assumption for "no extra floor raycast distance", not a verified roblox default; restarting the client also reverts it
 function U.fixAirSlide(force)
-if type(rawSetFFlag)~="function"then return false end
-local n
-if type(genv.getfflag)=="function"then
-local ok,cur=pcall(genv.getfflag,AIR_FLAG)
-if ok then n=tonumber(cur)end
+ -- no longer writes "0"; blocking is handled by the guard above
+ return true
 end
-if force or(n and n>1000)then
-return(pcall(rawSetFFlag,AIR_FLAG,"0"))
-end
-return false
-end
-pcall(U.fixAirSlide,false)
 local function bind(sig,fn)
 local c=sig:Connect(fn)
 U.conns[#U.conns+1]=c
@@ -2962,7 +2960,11 @@ local rg=Tabs.Ragebot:AddLeftGroupbox("ragebot")
 rg:AddToggle("RageOn",{Text="enabled",Default=false,Tooltip="Rivals only. Fires the item remotes straight at the closest enemy"})
 :AddKeyPicker("RageKey",{Default="RightAlt",Mode="Toggle",Text="ragebot",SyncToggleState=true})
 rg:AddDropdown("RageMode",{Text="mode",Values={"gun","knife","melee"},Default="gun"})
+rg:AddDropdown("RageStyle",{Text="style",Values={"Classic","Ragebot V2","Aurora Rage","Frie Rage"},Default="Classic",Tooltip="Extra styles inspired by swiftnoob (Classic = default Luke ragebot)"})
 rg:AddDropdown("RageWeapon",{Text="preferred weapon",Values={"primary","secondary"},Default="primary"})
+rg:AddToggle("RageUnderground",{Text="underground (aurora)",Default=false,Tooltip="Aurora Rage: attack from underground when voiding"})
+rg:AddToggle("RageHealthSave",{Text="health save (aurora)",Default=false,Tooltip="Aurora Rage: pause when low HP"})
+rg:AddSlider("RageHealthMin",{Text="health save %",Default=25,Min=5,Max=80,Rounding=0,Suffix="%"})
 rg:AddToggle("RageTeam",{Text="team check",Default=true})
 rg:AddToggle("RageSwap",{Text="swap when empty",Default=true})
 rg:AddSlider("RageAttempts",{Text="shoot attempts",Default=2,Min=1,Max=4,Rounding=0})
@@ -3171,6 +3173,18 @@ RG.hud="ragebot: idle"
 task.wait(0.15)
 continue
 end
+local style=O("RageStyle")or"Classic"
+if T("RageHealthSave") and style=="Aurora Rage" then
+local _,h=alive(LP)
+if h and h.Health>0 and h.MaxHealth>0 then
+local pct=(h.Health/h.MaxHealth)*100
+if pct<(O("RageHealthMin")or 25) then
+RG.hud="health save: waiting"
+task.wait(0.08)
+continue
+end
+end
+end
 local target,head,root=pickTarget()
 if not target or not head then
 RG.hud="ragebot: idle"
@@ -3234,11 +3248,6 @@ sa:AddToggle("SilentFovShow",{Text="visualise fov",Default=false})
 sa:AddToggle("FovSpin",{Text="spin fov (rainbow)",Default=false})
 sa:AddSlider("FovSpinSpeed",{Text="spin speed",Default=10,Min=1,Max=30,Rounding=0})
 sa:AddToggle("FovFilled",{Text="filled fov circle",Default=false})
-local t=Tabs.Combat:AddRightGroupbox("targeting")
-t:AddToggle("TeamCheck",{Text="team check (ignore teammates)",Default=true})
-t:AddDropdown("AimHitbox",{Text="target hitbox",Values={"Head","Torso","Random","Closest Part"},Default="Head"})
-end
-do
 local e=Tabs.Visuals:AddLeftGroupbox("enemy esp")
 e:AddToggle("EspEnemy",{Text="enable enemy esp",Default=true})
 e:AddToggle("EspTeam",{Text="show teammates",Default=false})
@@ -3265,9 +3274,7 @@ c:AddLabel("fill color"):AddColorPicker("ChamsFill",{Default=Color3.fromRGB(255,
 c:AddSlider("ChamsFillT",{Text="fill transparency",Default=0.5,Min=0,Max=1,Rounding=2})
 c:AddLabel("outline color"):AddColorPicker("ChamsOutline",{Default=Color3.fromRGB(255,255,255),Title="chams outline"})
 c:AddToggle("ChamsDepth",{Text="visible depth check",Default=false,Tooltip="Hide chams behind walls"})
-local hud=Tabs.Visuals:AddRightGroupbox("target hud card")
-hud:AddToggle("TargetHud",{Text="enable target info hud",Default=false})
-hud:AddSlider("TargetHudScale",{Text="hud scale multiplier",Default=1,Min=0.5,Max=2,Rounding=1})
+
 local ch=Tabs.Visuals:AddRightGroupbox("custom crosshair")
 ch:AddToggle("CrossHideGame",{Text="remove game crosshair",Default=false,Tooltip="Hides the game's own crosshair / reticle"})
 ch:AddToggle("Cross",{Text="custom crosshair",Default=false}):AddColorPicker("CrossColor",{Default=Color3.fromRGB(0,255,120),Title="crosshair color"})
@@ -3326,16 +3333,30 @@ end
 
 do
 local g=Tabs.Move:AddLeftGroupbox("movement")
-g:AddToggle("SpeedOn",{Text="enable velocity speed",Default=false,Tooltip="Sets your horizontal velocity along your walk direction (no WalkSpeed edits)"})
+g:AddToggle("SpeedOn",{Text="velocity speed",Default=false,Tooltip="Sets your horizontal velocity along your walk direction (no WalkSpeed edits)"})
 g:AddSlider("SpeedVel",{Text="velocity speed",Default=32,Min=8,Max=300,Rounding=0,Suffix=" studs/s"})
 g:AddToggle("Noclip",{Text="noclip",Default=false})
-g:AddToggle("Bhop",{Text="auto bunnyhop (b-hop)",Default=false})
+g:AddToggle("Bhop",{Text="bunnyhop",Default=false})
+g:AddToggle("HyperSlide",{Text="hyper slide",Default=false,Tooltip="Invisible ceiling + zero slide cooldown (Rivals)"})
+g:AddToggle("AirSlide",{Text="air slide",Default=false,Tooltip="Applies both requested FFlags while enabled. When disabled, writes to either flag are blocked until you turn it back on.",Callback=function(v)
+U.airSlideActive=v==true
+airFlagState.enabled=U.airSlideActive
+if type(rawSetFFlag)~="function" then notify("setfflag is not available on this executor",4);return end
+if v then
+ local ok,err=pcall(function()
+  genv.setfflag(AIR_FLAG,"99999999999")
+  genv.setfflag(AIR_FPS_FLAG,"999999999999999999999")
+ end)
+ if ok then print("[Delta] FFlags applied.") else warn("[Delta] Failed:",err) end
+end
+-- when disabled the guard blocks both flags for the rest of the session
+end})
 local f=Tabs.Move:AddRightGroupbox("other")
 f:AddToggle("FlyOn",{Text="flight / fly hack",Default=false})
 :AddKeyPicker("FlyKey",{Default="F",Mode="Toggle",Text="fly",SyncToggleState=true})
 f:AddSlider("FlySpeed",{Text="flight speed",Default=60,Min=10,Max=300,Rounding=0})
-f:AddToggle("InfJump",{Text="infinite double jumps",Default=false})
-f:AddToggle("JumpOn",{Text="jump power override",Default=false})
+f:AddToggle("InfJump",{Text="inf double jump",Default=false})
+f:AddToggle("JumpOn",{Text="jump power",Default=false})
 f:AddSlider("JumpPower",{Text="jump power",Default=80,Min=20,Max=300,Rounding=0})
 end
 do
@@ -3421,7 +3442,7 @@ w:AddDropdown("WeatherType",{Text="type",Values={"Rain","Snow","Ash"},Default="R
 w:AddSlider("WeatherRate",{Text="rate",Default=1,Min=0.1,Max=10,Rounding=1,Suffix="x"})
 end
 do
-local an=Tabs.Move:AddRightGroupbox("animation player")
+local an=Tabs.Move:AddRightGroupbox("player animation")
 an:AddToggle("AnimOn",{Text="enable animation",Default=false})
 local names=sortedKeys(ANIM_PRESETS)
 table.insert(names,1,"custom")
@@ -3525,12 +3546,27 @@ do
 local u=Tabs.Settings:AddRightGroupbox("game utilities")
 u:AddButton({Text="rejoin server",Func=function()F.rejoin()end})
 u:AddButton({Text="server hop",Func=function()F.hop()end})
-u:AddButton({Text="performance report",Func=function()U.profile(10)end})
 u:AddToggle("AutoExecute",{Text="auto execute",Default=false,Tooltip="Runs this script automatically when you join a game. Needs the script saved as 'Luke Enhancements.txt' in your executor workspace folder.",Callback=function(v)if F.autoExec then F.autoExec(v)end end})
 u:AddButton({Text="unload",Func=function()F.unload()end})
 local m=Tabs.Settings:AddLeftGroupbox("menu")
 m:AddLabel("menu bind"):AddKeyPicker("MenuKeybind",{Default="RightShift",NoUI=true,Text="menu keybind"})
 Library.ToggleKeybind=Options.MenuKeybind
+local ek=Tabs.Settings:AddLeftGroupbox("edit keybinds")
+ek:AddButton({Text="refresh mobile toggles",Func=function()
+if not U.setMobileButton then return end
+for _,t in pairs(Toggles) do
+local bind=t and t._bind
+local pin=bind and bind.Mode=="Toggle"
+U.setMobileButton(t,pin==true)
+end
+notify("mobile toggles refreshed",2)
+end})
+ek:AddButton({Text="clear mobile toggles",Func=function()
+if not U.setMobileButton then return end
+for _,t in pairs(Toggles) do U.setMobileButton(t,false) end
+notify("mobile toggles cleared",2)
+end})
+ek:AddLabel("Pin a toggle: set its keybind mode to Toggle, then Refresh.")
 ThemeManager:SetLibrary(Library)
 SaveManager:SetLibrary(Library)
 SaveManager:IgnoreThemeSettings()
@@ -3555,6 +3591,194 @@ ThemeManager:ApplyToTab(Tabs.Settings)
 end
 
 Window:Finalize()
+
+-- Mobile / quick toggles dock (T button). Pin toggles with Mode=Toggle to show floating buttons.
+do
+local mobileDock,mobileDockList,mobileDockItems=nil,nil,{}
+local mobileEditMode=false
+local mobileDrag=nil
+local modePopup,modePopupOwner=nil,nil
+local function ensureMobileDock()
+if mobileDock then return end
+mobileDock=Instance.new("Frame")
+mobileDock.Name="MobileToggleDock"
+mobileDock.BackgroundColor3=Color3.fromRGB(24,34,46)
+mobileDock.BackgroundTransparency=0.08
+mobileDock.BorderSizePixel=0
+mobileDock.Position=UDim2.new(0,12,0.42,0)
+mobileDock.Size=UDim2.fromOffset(158,34)
+mobileDock.Visible=false
+mobileDock.ZIndex=80
+mobileDock.Parent=guiParent()
+U.mobileDock=mobileDock
+U.guis[#U.guis+1]=mobileDock
+local c=Instance.new("UICorner");c.CornerRadius=UDim.new(0,7);c.Parent=mobileDock
+local stroke=Instance.new("UIStroke");stroke.Color=Color3.fromRGB(52,72,106);stroke.Thickness=1;stroke.Parent=mobileDock
+local head=Instance.new("TextButton")
+head.Name="DockEdit"
+head.Text="T  |  MOVE"
+head.TextSize=10
+head.Font=Enum.Font.GothamBold
+head.TextColor3=Color3.new(1,1,1)
+head.AutoButtonColor=false
+head.BackgroundColor3=Color3.fromRGB(34,68,112)
+head.Size=UDim2.new(1,-8,0,25)
+head.Position=UDim2.fromOffset(4,4)
+head.ZIndex=81
+head.Parent=mobileDock
+local hc=Instance.new("UICorner");hc.CornerRadius=UDim.new(0,4);hc.Parent=head
+head.MouseButton1Click:Connect(function()
+mobileEditMode=not mobileEditMode
+head.Text=mobileEditMode and "MOVE MODE" or "T  |  MOVE"
+head.BackgroundColor3=mobileEditMode and Color3.fromRGB(204,138,58) or Color3.fromRGB(34,68,112)
+end)
+mobileDockList=Instance.new("ScrollingFrame")
+mobileDockList.Name="Buttons"
+mobileDockList.BackgroundTransparency=1
+mobileDockList.BorderSizePixel=0
+mobileDockList.Position=UDim2.fromOffset(4,33)
+mobileDockList.Size=UDim2.new(1,-8,1,-37)
+mobileDockList.CanvasSize=UDim2.new()
+mobileDockList.ScrollBarThickness=3
+mobileDockList.ZIndex=81
+mobileDockList.Parent=mobileDock
+U.conns[#U.conns+1]=UIS.InputChanged:Connect(function(input)
+if mobileDrag and (input.UserInputType==Enum.UserInputType.Touch or input.UserInputType==Enum.UserInputType.MouseMovement) then
+local delta=Vector2.new(input.Position.X,input.Position.Y)-mobileDrag.start
+local b=mobileDrag.button
+b.Position=UDim2.fromOffset(mobileDrag.origin.X+delta.X,mobileDrag.origin.Y+delta.Y)
+end
+end)
+U.conns[#U.conns+1]=UIS.InputEnded:Connect(function(input)
+if input.UserInputType==Enum.UserInputType.Touch or input.UserInputType==Enum.UserInputType.MouseButton1 then mobileDrag=nil end
+end)
+end
+local function setMobileButton(toggle,enabled)
+ensureMobileDock()
+local old=mobileDockItems[toggle]
+if not enabled then
+if old then old:Destroy(); mobileDockItems[toggle]=nil end
+else
+if old then return end
+local slot=0; for _ in pairs(mobileDockItems) do slot=slot+1 end
+local b=Instance.new("TextButton")
+b.Name="Mobile_"..tostring(toggle.Text or "Toggle")
+b.Text=tostring(toggle.Text or "Toggle")
+b.TextSize=9
+b.TextWrapped=true
+b.Font=Enum.Font.GothamBold
+b.TextColor3=Color3.new(1,1,1)
+b.AutoButtonColor=false
+b.BackgroundColor3=toggle.Value and Color3.fromRGB(27,124,255) or Color3.fromRGB(21,29,40)
+b.Position=UDim2.fromOffset(0,slot*34)
+b.Size=UDim2.new(1,0,0,30)
+b.ZIndex=82
+b.Parent=mobileDockList
+local bc=Instance.new("UICorner");bc.CornerRadius=UDim.new(0,5);bc.Parent=b
+b.Activated:Connect(function()
+if mobileEditMode then return end
+if toggle.SetValue then toggle:SetValue(not toggle.Value) end
+end)
+b.InputBegan:Connect(function(input)
+if mobileEditMode and (input.UserInputType==Enum.UserInputType.Touch or input.UserInputType==Enum.UserInputType.MouseButton1) then
+mobileDrag={button=b,start=Vector2.new(input.Position.X,input.Position.Y),origin=Vector2.new(b.Position.X.Offset,b.Position.Y.Offset)}
+end
+end)
+toggle._mobileView=function(v) b.BackgroundColor3=v and Color3.fromRGB(27,124,255) or Color3.fromRGB(21,29,40) end
+mobileDockItems[toggle]=b
+end
+local count=0; for _ in pairs(mobileDockItems) do count=count+1 end
+mobileDock.Visible=count>0
+mobileDock.Size=UDim2.fromOffset(158,math.min(280,37+count*34))
+mobileDockList.CanvasSize=UDim2.fromOffset(0,count*34)
+end
+U.setMobileButton=setMobileButton
+-- T key: open Always / Toggle mini menu for the focused keybind / last toggle
+local function showModePopup(bind)
+if modePopup then modePopup:Destroy(); modePopup=nil end
+if not bind then return end
+local gui=newScreenGui("LukeModePopup",950)
+modePopup=gui
+local f=Instance.new("Frame")
+f.Size=UDim2.fromOffset(120,72)
+f.Position=UDim2.new(0.5,-60,0.5,-36)
+f.BackgroundColor3=Color3.fromRGB(27,34,44)
+f.BorderSizePixel=0
+f.Parent=gui
+local c=Instance.new("UICorner");c.CornerRadius=UDim.new(0,6);c.Parent=f
+local function mkBtn(text,y,mode)
+local b=Instance.new("TextButton")
+b.Text=text
+b.TextSize=12
+b.Font=Enum.Font.GothamBold
+b.TextColor3=Color3.new(1,1,1)
+b.AutoButtonColor=false
+b.BackgroundColor3=(bind.Mode==mode) and Color3.fromRGB(27,124,255) or Color3.fromRGB(40,52,68)
+b.Size=UDim2.new(1,-12,0,26)
+b.Position=UDim2.fromOffset(6,y)
+b.Parent=f
+local bc=Instance.new("UICorner");bc.CornerRadius=UDim.new(0,4);bc.Parent=b
+b.MouseButton1Click:Connect(function()
+if bind.SetValue then
+bind:SetValue({bind.Value, mode})
+elseif bind.Mode~=nil then
+bind.Mode=mode
+if bind._view then bind._view() end
+end
+gui:Destroy(); modePopup=nil
+end)
+end
+mkBtn("Always",8,"Always")
+mkBtn("Toggle",40,"Toggle")
+end
+U.showModePopup=showModePopup
+-- Key T opens mode popup for MenuKeybind-related / notifies dock
+U.conns[#U.conns+1]=UIS.InputBegan:Connect(function(input,gp)
+if gp then return end
+if input.KeyCode==Enum.KeyCode.T then
+-- show Always/Toggle mini menu for a generic quick-toggle helper
+if modePopup then modePopup:Destroy(); modePopup=nil; return end
+local gui=newScreenGui("LukeModePopup",950)
+modePopup=gui
+local f=Instance.new("Frame")
+f.Size=UDim2.fromOffset(120,72)
+f.Position=UDim2.new(0.5,-60,0.35,0)
+f.BackgroundColor3=Color3.fromRGB(27,34,44)
+f.BorderSizePixel=0
+f.Parent=gui
+local c=Instance.new("UICorner");c.CornerRadius=UDim.new(0,6);c.Parent=f
+local function mk(text,y,kind)
+local b=Instance.new("TextButton")
+b.Text=text
+b.TextSize=12
+b.Font=Enum.Font.GothamBold
+b.TextColor3=Color3.new(1,1,1)
+b.AutoButtonColor=false
+b.BackgroundColor3=Color3.fromRGB(40,52,68)
+b.Size=UDim2.new(1,-12,0,26)
+b.Position=UDim2.fromOffset(6,y)
+b.Parent=f
+local bc=Instance.new("UICorner");bc.CornerRadius=UDim.new(0,4);bc.Parent=b
+b.MouseButton1Click:Connect(function()
+U._quickMode=kind
+notify("quick mode: "..kind,2)
+-- pin all SyncToggleState keybinds visually when Toggle
+if kind=="Toggle" then
+for _,t in pairs(Toggles) do
+if t and t._bind and t._bind.Mode=="Toggle" then
+setMobileButton(t,true)
+end
+end
+end
+gui:Destroy(); modePopup=nil
+end)
+end
+mk("Always",8,"Always")
+mk("Toggle",40,"Toggle")
+end
+end)
+end
+
 
 local warned={}
 U.prof={on=false,t={},n={},mx={}}
@@ -7081,6 +7305,54 @@ end
 if T("Bhop")and h.FloorMaterial~=Enum.Material.Air and h.MoveDirection.Magnitude>0
 and(IS_TOUCH or UIS:IsKeyDown(Enum.KeyCode.Space))then
 h:ChangeState(Enum.HumanoidStateType.Jumping)
+end
+-- Hyper Slide (from swiftnoob): invisible ceiling + zero slide cooldown
+do
+ local on=T("HyperSlide")
+ if on then
+  if not U.hyperSlideCeiling or not U.hyperSlideCeiling.Parent then
+   local ceiling=Instance.new("Part")
+   ceiling.Name="HyperSlideCeiling"
+   ceiling.Size=Vector3.new(8,0.3,8)
+   ceiling.Anchored=true
+   ceiling.CanCollide=true
+   ceiling.Transparency=1
+   ceiling.CanQuery=false
+   ceiling.CanTouch=false
+   ceiling.Material=Enum.Material.SmoothPlastic
+   ceiling.Parent=Workspace
+   U.hyperSlideCeiling=ceiling
+  end
+  if not U.hyperSlideMech and not U.hyperSlideLoading then
+   U.hyperSlideLoading=true
+   task.spawn(function()
+    local ok1,scripts=pcall(function()return LP:WaitForChild("PlayerScripts",8)end)
+    local ctrl=ok1 and scripts and scripts:FindFirstChild("Controllers")
+    if ctrl then
+     local m=ctrl:FindFirstChild("MechanicsController")
+     if m then
+      local ok2,mod=pcall(require,m)
+      if ok2 then U.hyperSlideMech=mod end
+     end
+    end
+    U.hyperSlideLoading=false
+   end)
+  end
+  local mech=U.hyperSlideMech
+  if mech and type(mech)=="table" and mech._sliding_cooldown and mech._sliding_cooldown>0 then
+   mech._sliding_cooldown=0
+  end
+  if U.hyperSlideCeiling and r then
+   U.hyperSlideCeiling.CFrame=CFrame.new(r.Position+Vector3.new(0,2.42,0))
+  end
+ else
+  if U.hyperSlideCeiling then
+   pcall(function()U.hyperSlideCeiling:Destroy()end)
+   U.hyperSlideCeiling=nil
+  end
+  U.hyperSlideMech=nil
+  U.hyperSlideLoading=false
+ end
 end
 if T("JumpOn")then
 if not move.jump then move.jump={h.UseJumpPower,h.JumpPower}end
@@ -11689,6 +11961,9 @@ State.silentActive=false
 for _,c in ipairs(U.conns)do pcall(function()c:Disconnect()end)end
 for _,fn in ipairs(U.cleanups)do pcall(fn)end
 if U.skinUndo then local su=U.skinUndo;U.skinUndo=nil;U.skinLoaded=false;pcall(su)end
+if U.hyperSlideCeiling then pcall(function()U.hyperSlideCeiling:Destroy()end);U.hyperSlideCeiling=nil end
+U.hyperSlideMech=nil;U.hyperSlideLoading=false
+if U.mobileDock then pcall(function()U.mobileDock:Destroy()end);U.mobileDock=nil end
 for _,hl in pairs(chams)do pcall(function()hl:Destroy()end)end
 for prop,saved in pairs(worldOrig)do pcall(function()Lighting[prop]=saved.v end)end
 for obj,t in pairs(stripped)do if obj.Parent then pcall(function()obj.Transparency=t end)end end
