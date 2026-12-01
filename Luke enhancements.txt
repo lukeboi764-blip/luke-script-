@@ -950,6 +950,64 @@ return label({Text=text,TextSize=10,Position=UDim2.fromOffset(8,0),Size=UDim2.ne
 end
 local Builders={}
 local BUILD={}
+
+-- Mobile toggle dock: each toggle can be pinned with the small M button in its row.
+local mobileDock,mobileDockList,mobileDockItems=nil,nil,{}
+local mobileEditMode=false
+local mobileDrag=nil
+local function ensureMobileDock()
+if mobileDock then return end
+mobileDock=create("Frame",{Name="MobileToggleDock",BackgroundColor3=M.Panel,BackgroundTransparency=0.08,BorderSizePixel=0,Position=UDim2.new(0,12,0.42,0),Size=UDim2.fromOffset(158,34),Visible=false,ZIndex=80},gui)
+corner(mobileDock,7)
+create("UIStroke",{Color=M.Line,Thickness=1},mobileDock)
+local head=button({Name="DockEdit",Text="MOBILE TOGGLES  |  MOVE",TextSize=8,BackgroundColor3=M.Box,Position=UDim2.fromOffset(4,4),Size=UDim2.new(1,-8,0,25),ZIndex=81},mobileDock)
+corner(head,4)
+head.MouseButton1Click:Connect(function()
+mobileEditMode=not mobileEditMode
+head.Text=mobileEditMode and "MOVE MODE: DRAG BUTTONS" or "MOBILE TOGGLES  |  MOVE"
+head.BackgroundColor3=mobileEditMode and COLORS.Orange or M.Box
+end)
+mobileDockList=create("ScrollingFrame",{Name="Buttons",BackgroundTransparency=1,BorderSizePixel=0,Position=UDim2.fromOffset(4,33),Size=UDim2.new(1,-8,1,-37),CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.None,ScrollingDirection=Enum.ScrollingDirection.Y,ScrollBarThickness=3,ScrollBarImageColor3=COLORS.White,ZIndex=81},mobileDock)
+table.insert(connections,UIS.InputChanged:Connect(function(input)
+if mobileDrag and (input.UserInputType==Enum.UserInputType.Touch or input.UserInputType==Enum.UserInputType.MouseMovement) then
+local delta=Vector2.new(input.Position.X,input.Position.Y)-mobileDrag.start
+local b=mobileDrag.button
+b.Position=UDim2.fromOffset(mobileDrag.origin.X+delta.X,mobileDrag.origin.Y+delta.Y)
+end
+end))
+table.insert(connections,UIS.InputEnded:Connect(function(input)
+if input.UserInputType==Enum.UserInputType.Touch or input.UserInputType==Enum.UserInputType.MouseButton1 then mobileDrag=nil end
+end))
+end
+local function setMobileButton(toggle,enabled)
+if not isMobile then return end
+ensureMobileDock()
+local old=mobileDockItems[toggle]
+if not enabled then
+if old then old:Destroy() mobileDockItems[toggle]=nil end
+else
+if old then return end
+local slot=0 for _ in pairs(mobileDockItems) do slot+=1 end
+local b=button({Name="Mobile_"..tostring(toggle.Text or "Toggle"),Text=tostring(toggle.Text or "Toggle"),TextSize=9,TextWrapped=true,BackgroundColor3=toggle.Value and COLORS.Blue or M.Off,Position=UDim2.fromOffset(0,slot*34),Size=UDim2.new(1,0,0,30),ZIndex=82},mobileDockList)
+corner(b,5)
+b.Activated:Connect(function()
+if mobileEditMode then return end
+toggle:SetValue(not toggle.Value)
+end)
+b.InputBegan:Connect(function(input)
+if mobileEditMode and (input.UserInputType==Enum.UserInputType.Touch or input.UserInputType==Enum.UserInputType.MouseButton1) then
+mobileDrag={button=b,start=Vector2.new(input.Position.X,input.Position.Y),origin=Vector2.new(b.Position.X.Offset,b.Position.Y.Offset)}
+end
+end)
+toggle._mobileView=function(v) b.BackgroundColor3=v and COLORS.Blue or M.Off end
+toggle._mobileButton=b
+mobileDockItems[toggle]=b
+end
+local count=0 for _ in pairs(mobileDockItems) do count+=1 end
+mobileDock.Visible=count>0
+mobileDock.Size=UDim2.fromOffset(158,math.min(280,37+count*34))
+mobileDockList.CanvasSize=UDim2.fromOffset(0,count*34)
+end
 local openDD,ddCatcher
 local function closeDD()if openDD then openDD.close()end end
 local function trim(s)return(tostring(s):gsub("^%s+",""):gsub("%s+$",""))end
@@ -994,9 +1052,22 @@ t._view=function(state)
 local info=TweenInfo.new(0.12)
 TweenService:Create(track,info,{BackgroundColor3=state and COLORS.Blue or M.Off}):Play()
 TweenService:Create(knob,info,{Position=state and UDim2.fromOffset(19,3)or UDim2.fromOffset(3,3),BackgroundColor3=state and COLORS.White or M.Knob}):Play()
+if t._mobileView then t._mobileView(state) end
 end
 track.MouseButton1Click:Connect(function()t:SetValue(not t.Value)end)
 local inset=6+34+8
+if not t._bind then t._bind=makeKey("ToggleBind_"..tostring(t.Name or t.Text or ctx.n),{Default="None",Mode="Toggle",SyncToggleState=true},t) end
+if isMobile then
+local pin=button({Name="MobilePin",Text=mobileDockItems[t] and "M✓" or "M",TextSize=8,BackgroundColor3=mobileDockItems[t] and COLORS.Blue or M.Box,Size=UDim2.fromOffset(18,16),Position=UDim2.new(1,-62,0.5,-8)},row)
+corner(pin,3)
+pin.MouseButton1Click:Connect(function()
+local on=mobileDockItems[t]==nil
+setMobileButton(t,on)
+pin.Text=on and "M✓" or "M"
+pin.BackgroundColor3=on and COLORS.Blue or M.Box
+end)
+inset+=22
+end
 if t._bind then
 local bind=t._bind
 local keyBtn=keyboardIcon(row,inset)
@@ -1671,7 +1742,7 @@ local g={Title=title,Rows={}}
 local function push(row)g.Rows[#g.Rows+1]=row end
 function g:AddToggle(idx,info)
 info=info or{}
-local t={Type="Toggle",Value=info.Default==true,Text=info.Text,Callback=info.Callback}
+local t={Type="Toggle",Value=info.Default==true,Text=info.Text,Callback=info.Callback,Name=idx}
 addChanged(t)
 addAccessories(t)
 function t:SetValue(v)
@@ -1906,6 +1977,14 @@ for _,k in ipairs(keyPickers)do
 if k.Value==name and k.Mode=="Hold"and k.Sync and k.Parent then k.Parent:SetValue(false)end
 end
 end))
+Lib.EditMobileButtons=function()
+if not isMobile then return nil end
+ensureMobileDock()
+mobileEditMode=not mobileEditMode
+if mobileDock then mobileDock.Visible=true end
+return mobileEditMode
+end
+Lib.IsMobile=isMobile
 return Lib,TM,SM
 end)()
 local Options,Toggles=genv.Options,genv.Toggles
@@ -3355,6 +3434,40 @@ elseif F.rapidFire and not(Toggles.RapidFireOn and Toggles.RapidFireOn.Value)the
 end})
 local rf=Tabs.Misc:AddRightGroupbox("rapid fire")
 rf:AddToggle("RapidFireOn",{Text="rapid fire",Default=false,Tooltip="Removes spread / recoil and weapon cooldowns (exact in Rivals, best effort on tool values in other games). Turn off to restore.",Callback=function(v)if F.rapidFire then F.rapidFire(v)end end})
+local hs=Tabs.Misc:AddLeftGroupbox("movement")
+hs:AddToggle("HyperSlide",{Text="hyper slide",Default=false,Tooltip="Rivals only. Keeps the slide cooldown at zero and follows the player with an invisible ceiling.",Callback=function(v)
+if v then
+if game.GameId~=6035872082 then notify("Hyper Slide only works in Rivals",4);task.defer(function()if Toggles.HyperSlide then Toggles.HyperSlide:SetValue(false)end end);return end
+if U.hyperSlideConn then pcall(function()U.hyperSlideConn:Disconnect()end) U.hyperSlideConn=nil end
+U.hyperSlideMech=nil
+U.hyperSlideLoading=true
+task.spawn(function()
+local ok,ctrl=pcall(function()return LP:WaitForChild("PlayerScripts",8):WaitForChild("Controllers",8) end)
+if ok and ctrl then local good,mech=pcall(require,ctrl:WaitForChild("MechanicsController",8));if good then U.hyperSlideMech=mech end end
+U.hyperSlideLoading=false
+end)
+if not U.hyperSlideCeiling then
+local ceiling=Instance.new("Part")
+ceiling.Name="LukeHyperSlideCeiling";ceiling.Size=Vector3.new(8,0.3,8);ceiling.Anchored=true;ceiling.CanCollide=true;ceiling.Transparency=1;ceiling.CanQuery=false;ceiling.CanTouch=false;ceiling.Material=Enum.Material.SmoothPlastic;ceiling.Parent=Workspace
+U.hyperSlideCeiling=ceiling
+end
+U.hyperSlideConn=RunService.Heartbeat:Connect(function()
+if U.dead or not T("HyperSlide") then return end
+local mech=U.hyperSlideMech
+if mech and tonumber(mech._sliding_cooldown) and mech._sliding_cooldown>0 then pcall(function()mech._sliding_cooldown=0 end) end
+local ch=LP.Character;local root=ch and ch:FindFirstChild("HumanoidRootPart")
+if root and U.hyperSlideCeiling then U.hyperSlideCeiling.CFrame=CFrame.new(root.Position+Vector3.new(0,2.42,0)) end
+end)
+else
+if U.hyperSlideConn then pcall(function()U.hyperSlideConn:Disconnect()end) U.hyperSlideConn=nil end
+U.hyperSlideMech=nil;U.hyperSlideLoading=false
+if U.hyperSlideCeiling then pcall(function()U.hyperSlideCeiling:Destroy()end);U.hyperSlideCeiling=nil end
+end
+end})
+onCleanup(function()
+if U.hyperSlideConn then pcall(function()U.hyperSlideConn:Disconnect()end);U.hyperSlideConn=nil end
+if U.hyperSlideCeiling then pcall(function()U.hyperSlideCeiling:Destroy()end);U.hyperSlideCeiling=nil end
+end)
 end
 local ANIM_PRESETS={
 ["gun"]="rbxassetid://107728954756412",["hip bounce"]="rbxassetid://103606174140721",
@@ -3511,6 +3624,10 @@ u:AddToggle("AutoExecute",{Text="auto execute",Default=false,Tooltip="Runs this 
 u:AddButton({Text="unload",Func=function()F.unload()end})
 local m=Tabs.Settings:AddLeftGroupbox("menu")
 m:AddLabel("menu bind"):AddKeyPicker("MenuKeybind",{Default="RightShift",NoUI=true,Text="menu keybind"})
+m:AddButton({Text="Edit Keybinds",Func=function()
+if Library.EditMobileButtons then local active=Library.EditMobileButtons();if active~=false then notify(active and "Move mode on: drag each pinned mobile toggle" or "Move mode off",3) else notify("Use the keyboard icon beside each toggle to edit its keybind",4) end end
+end})
+m:AddLabel("Use the keyboard icon beside any toggle to assign a key. On mobile, tap M to pin a toggle, then use Edit Keybinds to enter move mode and reposition each floating button.",true)
 Library.ToggleKeybind=Options.MenuKeybind
 ThemeManager:SetLibrary(Library)
 SaveManager:SetLibrary(Library)
