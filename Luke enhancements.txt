@@ -42,6 +42,7 @@ local Camera=Workspace.CurrentCamera
 while not Camera do task.wait(0.1);Camera=Workspace.CurrentCamera end
 local U={conns={},cleanups={},dead=false,guis={},nop=function()end}
 genv.LukeEnhancements=U
+U.cosmeticsEnabled=false
 -- Restore setfflag if a previous Luke version wrapped it (no more FFlag air slide)
 pcall(function()
  local st=genv.__LukeFFlagState
@@ -1545,7 +1546,18 @@ for n,g in pairs(glows)do g.Visible=(n==name)end
 if pickerFrame then pickerFrame.Visible=false end
 hideTip()hideBind()closeDD()closeConfig()
 local i=table.find(TABS,name)
-TweenService:Create(underline,TweenInfo.new(0.15),{Position=UDim2.fromOffset(3+(i-1)*TAB_W,88)}):Play()
+if i then TweenService:Create(underline,TweenInfo.new(0.15),{Position=UDim2.fromOffset(3+(i-1)*TAB_W,88)}):Play() end
+U._activeTab=name
+-- Cosmetics tab: show the full skin browser in the empty area when enable cosmetics is on
+if name=="Cosmetics" then
+ if T("EnableCosmetics") then
+  if not U.skinLoaded and F.loadSkinChanger then F.loadSkinChanger() end
+  if F.skinMenuOpen then task.defer(F.skinMenuOpen) end
+ end
+elseif F.skinMenuClose then
+ -- leave the floating menu when switching away (skins stay applied if enabled)
+ pcall(F.skinMenuClose)
+end
 end
 for i,name in ipairs(TABS)do
 local glow=create("Frame",{Name=name.."Glow",BackgroundColor3=M.Glow,BorderSizePixel=0,Position=UDim2.fromOffset(3+(i-1)*TAB_W,60),Size=UDim2.fromOffset(TAB_W,28),Visible=false},win)
@@ -3421,20 +3433,27 @@ an:AddSlider("AnimEnd",{Text="loop end",Default=100,Min=0,Max=100,Rounding=0,Suf
 end
 do
 do
-local cos=Tabs.Cosmetics:AddLeftGroupbox("cosmetic changer")
+local cos=Tabs.Cosmetics:AddLeftGroupbox("cosmetics")
 cos:AddLabel("only you can see the cosmetics!",true)
-cos:AddToggle("SkinChangerOn",{Text="cosmetic changer",Default=false,Tooltip="On = load the cosmetic changer and open its menu (Rivals only). Off = only closes the menu, your skins stay active until you unload the script",Callback=function(v)
+cos:AddToggle("EnableCosmetics",{Text="enable cosmetics",Default=false,Tooltip="Turns custom skins/charms/finishers on or off. Selection is kept in data; toggle off to disable without losing your setup.",Callback=function(v)
 if U.skinSilent then return end
+U.cosmeticsEnabled=v==true
 if v then
-if U.skinLoaded then
+if not U.skinLoaded and F.loadSkinChanger then
+F.loadSkinChanger()
+elseif U.skinLoaded and F.skinReapply then
+F.skinReapply()
+end
 if F.skinMenuOpen then F.skinMenuOpen()end
-elseif F.loadSkinChanger then F.loadSkinChanger()end
 else
+-- keep equipped selection in memory/config; only stop applying and close the floating menu
+if F.skinDisable then F.skinDisable()end
 if F.skinMenuClose then F.skinMenuClose()end
 end
 if F.saveSkinState then F.saveSkinState()end
 end})
-cos:AddToggle("UnlockAllWeapons",{Text="unlock all weapons",Default=false,Tooltip="Client-side only: shows every weapon as owned in your inventory UI. Works with the cosmetic changer on.",Callback=function()if F.skinReplicate then F.skinReplicate()end end})
+cos:AddToggle("UnlockAllWeapons",{Text="unlock all weapons",Default=false,Tooltip="Client-side only: shows every weapon as owned in your inventory UI.",Callback=function()if F.skinReplicate then F.skinReplicate()end end})
+cos:AddLabel("the skin menu fills this tab when cosmetics are enabled",true)
 end
 local n=Tabs.Spoofer:AddLeftGroupbox("name spoofer")
 n:AddLabel("only you can see the name spoof!",true)
@@ -3564,10 +3583,15 @@ return F.pendingSkins
 end,function(v)
 if type(v)~="table"then return end
 F.pendingSkins=v
+if v.enabled then
+ U.cosmeticsEnabled=true
+ U.skinSilent=true
+ pcall(function()if Toggles.EnableCosmetics then Toggles.EnableCosmetics:SetValue(true)end end)
+ U.skinSilent=false
+end
 if F.skinSetState then F.skinSetState(v)
-elseif not U.skinLoaded and F.loadSkinChanger and type(v.equipped)=="table"and next(v.equipped)then
--- the config has skins: load the cosmetic changer in the background (the menu only opens if the toggle is on)
-task.defer(function()if not U.skinLoaded and not U.dead then F.loadSkinChanger()end end)
+elseif type(v.equipped)=="table"and next(v.equipped)and F.loadSkinChanger then
+ task.defer(function()if not U.skinLoaded and not U.dead then F.loadSkinChanger()end end)
 end
 end)
 SaveManager:BuildConfigSection(Tabs.Settings)
@@ -9549,7 +9573,7 @@ local rsAll=game:GetService("ReplicatedStorage")
 if not(rsAll:FindFirstChild("CosmeticLibrary",true)and rsAll:FindFirstChild("ItemLibrary",true))then
 notify("Skin changer only works in Rivals (cosmetic modules not found)",5)
 U.skinSilent=true
-pcall(function()Toggles.SkinChangerOn:SetValue(false)end)
+pcall(function()Toggles.EnableCosmetics:SetValue(false)end)
 U.skinSilent=false
 return
 end
@@ -9729,7 +9753,7 @@ local function _loadCfg()
 if F.pendingSkins then pcall(_applyState,F.pendingSkins)end
 end
 function F.skinGetState()
-local out={equipped={},favorites=_favs}
+local out={equipped={},favorites=_favs,enabled=U.cosmeticsEnabled==true}
 for wn,cos in pairs(_eq)do
 if wn~="Dances"then
 out.equipped[wn]={}
@@ -10325,6 +10349,7 @@ end
 end
 end
 local function _push()
+if U.cosmeticsEnabled==false then return end
 _lastPushAt=os.clock()
 task.defer(_lyApplyAll)
 task.defer(function()
@@ -10338,9 +10363,27 @@ end)
 end
 F.skinReplicate=function()_asGame(function()_datCtrl.CurrentData:Replicate("WeaponInventory")end)end
 _undo[#_undo+1]=function()F.skinReplicate=nil end
+F.skinReapply=function()
+if not _alive then return end
+if U.cosmeticsEnabled==false then return end
+_push()
+end
+F.skinDisable=function()
+-- does not clear _eq / saved selection — only stops live application until enable is back on
+U.cosmeticsEnabled=false
+end
+_undo[#_undo+1]=function()F.skinReapply=nil;F.skinDisable=nil end
 F.skinSetState=function(cfg)
 pcall(_applyState,cfg)
-_push()
+if type(cfg)=="table" and cfg.enabled~=nil then
+ U.cosmeticsEnabled=cfg.enabled and true or false
+ U.skinSilent=true
+ pcall(function()
+  if Toggles.EnableCosmetics then Toggles.EnableCosmetics:SetValue(U.cosmeticsEnabled) end
+ end)
+ U.skinSilent=false
+end
+if U.cosmeticsEnabled~=false then _push() end
 end
 -- new round: when the fighter's items change the skins have to be put back
 local function _itemSig(fighter)
@@ -10941,9 +10984,6 @@ after();buildW();buildC()
 end)
 clsBtn.MouseButton1Click:Connect(function()
 _closeMenu()
-U.skinSilent=true
-pcall(function()Toggles.SkinChangerOn:SetValue(false)end)
-U.skinSilent=false
 end)
 buildW()
 buildC()
@@ -10970,7 +11010,7 @@ end
 F.skinMenuOpen=_openMenu
 F.skinMenuClose=_closeMenu
 _undo[#_undo+1]=function()F.skinMenuOpen=nil;F.skinMenuClose=nil;_closeMenu()end
-if _openOnLoad and(not Toggles.SkinChangerOn or Toggles.SkinChangerOn.Value)then task.defer(_openMenu)end
+if _openOnLoad and Toggles.EnableCosmetics and Toggles.EnableCosmetics.Value then task.defer(_openMenu)end
 end
 do
 local weapons={}
@@ -11070,7 +11110,7 @@ if U.skinUndo then pcall(U.skinUndo)end
 U.skinUndo=nil
 U.skinLoaded=false
 U.skinSilent=true
-pcall(function()Toggles.SkinChangerOn:SetValue(false)end)
+pcall(function()Toggles.EnableCosmetics:SetValue(false)end)
 U.skinSilent=false
 end
 end)
@@ -11080,7 +11120,7 @@ if not U.skinLoaded then return end
 if not U.skinUndo then
 notify("Skin changer is still loading, turn it off again in a second",3)
 U.skinSilent=true
-pcall(function()Toggles.SkinChangerOn:SetValue(true)end)
+pcall(function()Toggles.EnableCosmetics:SetValue(true)end)
 U.skinSilent=false
 return
 end
