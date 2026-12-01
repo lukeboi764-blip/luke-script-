@@ -11224,21 +11224,36 @@ end
 function SP.resolve(s)
 s=tostring(s or""):gsub("%s","")
 if s==""then return nil end
-local c=SP.idCache[s]
-if c~=nil then return c or nil end
+local cached=SP.idCache[s]
+if type(cached)=="number"then return cached end
 local n=tonumber(s)
 if not n then
+-- Retry failed username lookups instead of permanently caching a typo/network failure.
+-- A short per-name cooldown prevents repeated requests while the sync loop is running.
+SP.resolveRetry=SP.resolveRetry or{}
+local now=os.clock()
+if (SP.resolveRetry[s]or 0)>now then return nil end
+SP.resolveRetry[s]=now+3
 local ok,id=pcall(Players.GetUserIdFromNameAsync,Players,s)
-n=ok and id or false
+if ok and type(id)=="number"and id>0 then n=id end
 end
+if type(n)=="number"and n>0 then
 SP.idCache[s]=n
-return n or nil
+if SP.resolveRetry then SP.resolveRetry[s]=nil end
+return n
+end
+return nil
 end
 function SP.getDesc(uid)
 SP.descs=SP.descs or{}
 if SP.descs[uid]then return SP.descs[uid]end
 SP.inDesc=true
-local ok,d=pcall(Players.GetHumanoidDescriptionFromUserIdAsync,Players,uid)
+local ok,d=pcall(function()
+if type(Players.GetHumanoidDescriptionFromUserIdAsync)=="function"then
+return Players:GetHumanoidDescriptionFromUserIdAsync(uid)
+end
+return Players:GetHumanoidDescriptionFromUserId(uid)
+end)
 SP.inDesc=false
 if ok and d then SP.descs[uid]=d return d end
 return nil
@@ -11554,12 +11569,20 @@ end
 end)
 end
 function SP.avatarSync()
-local s1=O("SpAvId")or""
-if SP.prev1==s1 then SP.res1=SP.resolve(s1)end
+local s1=tostring(O("SpAvId")or"")
+if SP.prev1~=s1 then
 SP.prev1=s1
-local s2=O("SpAvOtherId")or""
-if SP.prev2==s2 then SP.res2=SP.resolve(s2)end
+SP.res1=SP.resolve(s1)
+elseif not SP.res1 and s1~=""then
+SP.res1=SP.resolve(s1)
+end
+local s2=tostring(O("SpAvOtherId")or"")
+if SP.prev2~=s2 then
 SP.prev2=s2
+SP.res2=SP.resolve(s2)
+elseif not SP.res2 and s2~=""then
+SP.res2=SP.resolve(s2)
+end
 local myId=T("SpAvOn")and SP.res1 or nil
 local otId=T("SpAvOtherOn")and SP.res2 or nil
 local key=tostring(myId)..":"..tostring(otId)
