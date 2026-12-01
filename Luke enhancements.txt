@@ -1,21 +1,15 @@
 local genv=(getgenv and getgenv())or _G
--- Compatibility polyfills (Lua 5.1 / older executors)
+-- Compatibility polyfills
 if not table.pack then function table.pack(...) return {n=select("#",...),...} end end
 if not table.unpack then table.unpack = unpack end
-if not table.clear then
-function table.clear(t) for k in pairs(t) do t[k]=nil end end
-end
-if not table.find then
-function table.find(t,v,start) for i=(start or 1),#t do if t[i]==v then return i end end return nil end
-end
-if not table.clone then
-function table.clone(t) local n={} for k,v in pairs(t) do n[k]=v end return n end
-end
+if not table.clear then function table.clear(t) for k in pairs(t) do t[k]=nil end end end
+if not table.find then function table.find(t,v,start) for i=(start or 1),#t do if t[i]==v then return i end end return nil end end
+if not table.clone then function table.clone(t) local n={} for k,v in pairs(t) do n[k]=v end return n end end
 if not task then task={} end
-if not task.wait then task.wait=function(n) return wait(n) end end
-if not task.spawn then task.spawn=function(f,...) local a=table.pack(...) return spawn(function() f(table.unpack(a,1,a.n)) end) end end
-if not task.delay then task.delay=function(d,f,...) local a=table.pack(...); delay(d,function() f(table.unpack(a,1,a.n)) end) end end
-if not task.defer then task.defer=function(f,...) return task.spawn(f,...) end end
+if not task.wait then function task.wait(n) return wait(n) end end
+if not task.spawn then function task.spawn(f,...) local a=table.pack(...) return spawn(function() f(table.unpack(a,1,a.n)) end) end end
+if not task.delay then function task.delay(d,f,...) local a=table.pack(...); delay(d,function() f(table.unpack(a,1,a.n)) end) end end
+if not task.defer then function task.defer(f,...) return task.spawn(f,...) end end
 
 if genv.LukeEnhancements and genv.LukeEnhancements.Unload then pcall(genv.LukeEnhancements.Unload)end
 if not game:IsLoaded()then game.Loaded:Wait()end
@@ -48,26 +42,32 @@ local Camera=Workspace.CurrentCamera
 while not Camera do task.wait(0.1);Camera=Workspace.CurrentCamera end
 local U={conns={},cleanups={},dead=false,guis={},nop=function()end}
 genv.LukeEnhancements=U
--- Air Slide FFlag guard: block both requested flags whenever Air Slide is disabled.
--- Preserve the executor's original function so re-execution never wraps the wrapper.
+-- air slide: blocks scripts that set the floor raycast flag and puts back a sane value if it was already set
 local AIR_FLAG="ExtraFloorRaycastDistanceHipHeightPercent"
-local AIR_FPS_FLAG="TaskSchedulerTargetFps"
-local airFlagState=genv.__LukeFFlagState or {}
-if airFlagState.original==nil then airFlagState.original=genv.setfflag end
-airFlagState.enabled=false
-genv.__LukeFFlagState=airFlagState
-local rawSetFFlag=airFlagState.original
-U.airSlideActive=false
-if type(rawSetFFlag)=="function" then
- genv.__LukeFFlagGuard=true
- genv.setfflag=function(name,...)
-  local key=tostring(name)
-  if (key==AIR_FLAG or key==AIR_FPS_FLAG) and not airFlagState.enabled then
-   return
-  end
-  return rawSetFFlag(name,...)
- end
+local rawSetFFlag=genv.setfflag
+pcall(function()
+if type(rawSetFFlag)=="function"and not genv.__LukeFFlagGuard then
+genv.__LukeFFlagGuard=true
+genv.setfflag=function(name,...)
+if tostring(name)==AIR_FLAG then return end
+return rawSetFFlag(name,...)
 end
+end
+end)
+-- 0 is my assumption for "no extra floor raycast distance", not a verified roblox default; restarting the client also reverts it
+function U.fixAirSlide(force)
+if type(rawSetFFlag)~="function"then return false end
+local n
+if type(genv.getfflag)=="function"then
+local ok,cur=pcall(genv.getfflag,AIR_FLAG)
+if ok then n=tonumber(cur)end
+end
+if force or(n and n>1000)then
+return(pcall(rawSetFFlag,AIR_FLAG,"0"))
+end
+return false
+end
+pcall(U.fixAirSlide,false)
 local function bind(sig,fn)
 local c=sig:Connect(fn)
 U.conns[#U.conns+1]=c
@@ -90,8 +90,7 @@ g.Parent=guiParent()
 U.guis[#U.guis+1]=g
 return g
 end
-local _lukeLibOk,_lukeLibA,_lukeLibB,_lukeLibC=pcall(function()
-return (function()
+local Library,ThemeManager,SaveManager=(function()
 local Players,UserInputService,GuiService=game:GetService("Players"),UIS,game:GetService("GuiService")
 local TextService=game:GetService("TextService")
 local TITLE="Luke Enhancements"
@@ -107,7 +106,7 @@ ListSel=Color3.fromHex("#1c6fe0"),ListHover=Color3.fromHex("#34404d"),White=Colo
 }
 local PLACES={"None","Universal"}
 local CONFIGS={}
-local menuKey,killKey=Enum.KeyCode.T,Enum.KeyCode.F7
+local menuKey,killKey=Enum.KeyCode.RightShift,Enum.KeyCode.F7
 local MISC={wl={},tp={saves={}}}
 local IGNORE={MenuKeybind=true}
 local SM,TM={},{}
@@ -243,7 +242,7 @@ activeWindow=panel
 local LOGO_PIXEL_W,LOGO_PIXEL_H,LOGO_TOP=2,2.5,27
 local function drawLogo(text)
 local cols=0
-for i=1,#text do cols = cols + #GLYPHS[text:sub(i,i)][1]+(i<#text and 1 or 0)end
+for i=1,#text do cols+=#GLYPHS[text:sub(i,i)][1]+(i<#text and 1 or 0)end
 local totalW=cols*LOGO_PIXEL_W
 local holder=create("Frame",{
 Name="Logo",BackgroundTransparency=1,
@@ -265,7 +264,7 @@ Position=UDim2.fromOffset(x,y0),Size=UDim2.fromOffset(LOGO_PIXEL_W,y1-y0),
 end
 end
 end
-col = col + #glyph[1]+1
+col+=#glyph[1]+1
 end
 end
 drawLogo(TITLE)
@@ -458,7 +457,7 @@ return false
 end
 local function drawPixelText(parent,text,pw,ph,x,y)
 local cols=0
-for i=1,#text do cols = cols + #GLYPHS[text:sub(i,i)][1]+(i<#text and 1 or 0)end
+for i=1,#text do cols+=#GLYPHS[text:sub(i,i)][1]+(i<#text and 1 or 0)end
 local totalW=math.floor(cols*pw+0.5)
 local holder=create("Frame",{
 Name="Logo",BackgroundTransparency=1,
@@ -480,7 +479,7 @@ Position=UDim2.fromOffset(x0,y0),Size=UDim2.fromOffset(x1-x0,y1-y0),
 end
 end
 end
-col = col + #glyph[1]+1
+col+=#glyph[1]+1
 end
 end
 local function makeDraggable(handle,target)
@@ -511,7 +510,7 @@ for r,rowStr in ipairs(grid)do
 local c=1
 while c<=#rowStr do
 local d=tonumber(rowStr:sub(c,c))local run=1
-while c+run<=#rowStr and tonumber(rowStr:sub(c+run,c+run))==d do run = run + 1 end
+while c+run<=#rowStr and tonumber(rowStr:sub(c+run,c+run))==d do run+=1 end
 if d>0 then
 create("Frame",{
 BorderSizePixel=0,BackgroundColor3=color,
@@ -519,7 +518,7 @@ BackgroundTransparency=1-d/9,
 Position=UDim2.fromOffset(c-1,r-1),Size=UDim2.fromOffset(run,1),
 },holder)
 end
-c = c + run
+c+=run
 end
 end
 return holder
@@ -534,7 +533,7 @@ for y=math.floor(y0),math.ceil(y1)-1 do
 local ay=math.min(y1,y+1)-math.max(y0,y)
 for x=math.floor(x0),math.ceil(x1)-1 do
 local a=ay*(math.min(x1,x+1)-math.max(x0,x))
-sum = sum + a*(tonumber(grid[y+1]:sub(x+1,x+1))or 0)area = area + a
+sum+=a*(tonumber(grid[y+1]:sub(x+1,x+1))or 0)area+=a
 end
 end
 row[#row+1]=tostring(math.clamp(math.floor(sum/area+0.5),0,9))
@@ -571,7 +570,7 @@ local f=create("Frame",{
 BorderSizePixel=0,BackgroundColor3=keyColor,
 Position=UDim2.fromOffset(x,2+(r-1)*3),Size=UDim2.fromOffset(w,2),
 },b)
-corner(f,1)x = x + w+1
+corner(f,1)x+=w+1
 end
 end
 b.MouseEnter:Connect(function()b.BackgroundColor3=bodyHover end)
@@ -845,10 +844,9 @@ end
 local function writeConfig(name)
 local data={}
 for _,key in ipairs(REG_KEYS)do
-if not IGNORE[key] then
+if IGNORE[key]then continue end
 local ok,v=pcall(REG[key].get)
 if ok and v~=nil then data[key]=v end
-end
 end
 local ok,json=pcall(HttpService.JSONEncode,HttpService,data)
 if not ok then return false end
@@ -865,9 +863,8 @@ if type(json)~="string"then return false end
 local ok,data=pcall(HttpService.JSONDecode,HttpService,json)
 if not ok or type(data)~="table"then return false end
 for _,key in ipairs(REG_KEYS)do
-if not IGNORE[key] then
+if IGNORE[key]then continue end
 if data[key]~=nil then pcall(REG[key].set,data[key])end
-end
 end
 return true
 end
@@ -957,7 +954,7 @@ end))
 return holder
 end
 local function newRow(ctx,h)
-ctx.n = ctx.n + 1
+ctx.n+=1
 local r=create("Frame",{BackgroundColor3=M.Row,BorderSizePixel=0,Size=UDim2.fromOffset(COL_W,h),LayoutOrder=ctx.n},ctx.page)
 corner(r,ROW_RADIUS)return r
 end
@@ -966,64 +963,6 @@ return label({Text=text,TextSize=10,Position=UDim2.fromOffset(8,0),Size=UDim2.ne
 end
 local Builders={}
 local BUILD={}
-
--- Mobile toggle dock: each toggle can be pinned with the small M button in its row.
-local mobileDock,mobileDockList,mobileDockItems=nil,nil,{}
-local mobileEditMode=false
-local mobileDrag=nil
-local function ensureMobileDock()
-if mobileDock then return end
-mobileDock=create("Frame",{Name="MobileToggleDock",BackgroundColor3=M.Panel,BackgroundTransparency=0.08,BorderSizePixel=0,Position=UDim2.new(0,12,0.42,0),Size=UDim2.fromOffset(158,34),Visible=false,ZIndex=80},gui)
-corner(mobileDock,7)
-create("UIStroke",{Color=M.Line,Thickness=1},mobileDock)
-local head=button({Name="DockEdit",Text="MOBILE TOGGLES  |  MOVE",TextSize=8,BackgroundColor3=M.Box,Position=UDim2.fromOffset(4,4),Size=UDim2.new(1,-8,0,25),ZIndex=81},mobileDock)
-corner(head,4)
-head.MouseButton1Click:Connect(function()
-mobileEditMode=not mobileEditMode
-head.Text=mobileEditMode and "MOVE MODE: DRAG BUTTONS" or "MOBILE TOGGLES  |  MOVE"
-head.BackgroundColor3=mobileEditMode and COLORS.Orange or M.Box
-end)
-mobileDockList=create("ScrollingFrame",{Name="Buttons",BackgroundTransparency=1,BorderSizePixel=0,Position=UDim2.fromOffset(4,33),Size=UDim2.new(1,-8,1,-37),CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.None,ScrollingDirection=Enum.ScrollingDirection.Y,ScrollBarThickness=3,ScrollBarImageColor3=COLORS.White,ZIndex=81},mobileDock)
-table.insert(connections,UIS.InputChanged:Connect(function(input)
-if mobileDrag and (input.UserInputType==Enum.UserInputType.Touch or input.UserInputType==Enum.UserInputType.MouseMovement) then
-local delta=Vector2.new(input.Position.X,input.Position.Y)-mobileDrag.start
-local b=mobileDrag.button
-b.Position=UDim2.fromOffset(mobileDrag.origin.X+delta.X,mobileDrag.origin.Y+delta.Y)
-end
-end))
-table.insert(connections,UIS.InputEnded:Connect(function(input)
-if input.UserInputType==Enum.UserInputType.Touch or input.UserInputType==Enum.UserInputType.MouseButton1 then mobileDrag=nil end
-end))
-end
-local function setMobileButton(toggle,enabled)
-if not isMobile then return end
-ensureMobileDock()
-local old=mobileDockItems[toggle]
-if not enabled then
-if old then old:Destroy() mobileDockItems[toggle]=nil end
-else
-if old then return end
-local slot=0 for _ in pairs(mobileDockItems) do slot = slot + 1 end
-local b=button({Name="Mobile_"..tostring(toggle.Text or "Toggle"),Text=tostring(toggle.Text or "Toggle"),TextSize=9,TextWrapped=true,BackgroundColor3=toggle.Value and COLORS.Blue or M.Off,Position=UDim2.fromOffset(0,slot*34),Size=UDim2.new(1,0,0,30),ZIndex=82},mobileDockList)
-corner(b,5)
-b.Activated:Connect(function()
-if mobileEditMode then return end
-toggle:SetValue(not toggle.Value)
-end)
-b.InputBegan:Connect(function(input)
-if mobileEditMode and (input.UserInputType==Enum.UserInputType.Touch or input.UserInputType==Enum.UserInputType.MouseButton1) then
-mobileDrag={button=b,start=Vector2.new(input.Position.X,input.Position.Y),origin=Vector2.new(b.Position.X.Offset,b.Position.Y.Offset)}
-end
-end)
-toggle._mobileView=function(v) b.BackgroundColor3=v and COLORS.Blue or M.Off end
-toggle._mobileButton=b
-mobileDockItems[toggle]=b
-end
-local count=0 for _ in pairs(mobileDockItems) do count = count + 1 end
-mobileDock.Visible=count>0
-mobileDock.Size=UDim2.fromOffset(158,math.min(280,37+count*34))
-mobileDockList.CanvasSize=UDim2.fromOffset(0,count*34)
-end
 local openDD,ddCatcher
 local function closeDD()if openDD then openDD.close()end end
 local function trim(s)return(tostring(s):gsub("^%s+",""):gsub("%s+$",""))end
@@ -1053,7 +992,7 @@ c:SetValue(col)
 if c.Transparency~=nil then c.Transparency=1-alpha/255 end
 end,startAlpha)
 end)
-inset = inset + 12+8
+inset+=12+8
 end
 return inset
 end
@@ -1068,22 +1007,9 @@ t._view=function(state)
 local info=TweenInfo.new(0.12)
 TweenService:Create(track,info,{BackgroundColor3=state and COLORS.Blue or M.Off}):Play()
 TweenService:Create(knob,info,{Position=state and UDim2.fromOffset(19,3)or UDim2.fromOffset(3,3),BackgroundColor3=state and COLORS.White or M.Knob}):Play()
-if t._mobileView then t._mobileView(state) end
 end
 track.MouseButton1Click:Connect(function()t:SetValue(not t.Value)end)
 local inset=6+34+8
-if not t._bind then t._bind=makeKey("ToggleBind_"..tostring(t.Name or t.Text or ctx.n),{Default="None",Mode="Toggle",SyncToggleState=true},t) end
-if isMobile then
-local pin=button({Name="MobilePin",Text=mobileDockItems[t] and "ON" or "MOBILE",TextSize=8,BackgroundColor3=mobileDockItems[t] and COLORS.Blue or M.Box,Size=UDim2.fromOffset(18,16),Position=UDim2.new(1,-62,0.5,-8)},row)
-corner(pin,3)
-pin.MouseButton1Click:Connect(function()
-local on=mobileDockItems[t]==nil
-setMobileButton(t,on)
-pin.Text=on and "ON" or "MOBILE"
-pin.BackgroundColor3=on and COLORS.Blue or M.Box
-end)
-inset = inset + 22
-end
 if t._bind then
 local bind=t._bind
 local keyBtn=keyboardIcon(row,inset)
@@ -1093,7 +1019,7 @@ getKey=function()return keyOf(bind)end,
 setKey=function(kc)bind:SetValue({kc and kc.Name or"None"})end,
 })
 end)
-inset = inset + KB_W+8
+inset+=KB_W+8
 end
 if t._colors then inset=swatchRow(row,t._colors,inset)end
 end
@@ -1363,7 +1289,7 @@ for _,o in ipairs(dyn)do o:Destroy()end table.clear(dyn)
 local q=box.Text:lower():match("^%s*(.-)%s*$")local n=0
 for _,plr in ipairs(Players:GetPlayers())do
 if plr~=Players.LocalPlayer and(q==""or plr.Name:lower():find(q,1,true))then
-n = n + 1 local id=plr.UserId
+n+=1 local id=plr.UserId
 local row=create("Frame",{BackgroundColor3=EVEN,BackgroundTransparency=(n%2==0)and 0 or 1,BorderSizePixel=0,Position=UDim2.fromOffset(0,ROWY+(n-1)*ROWH),Size=UDim2.fromOffset(TW,ROWH)},root)
 table.insert(dyn,row)line(row,0,ROWH-1,TW,1,SEP)line(row,COLX,0,1,ROWH,DIV)
 label({Text=plr.Name,TextSize=10,Position=UDim2.fromOffset(4.6,0),Size=UDim2.fromOffset(COLX-8,20),TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd},row)
@@ -1545,7 +1471,7 @@ autoBtn.MouseLeave:Connect(refreshAuto)
 local cfgStatus=label({Text="",TextSize=9,TextColor3=M.Knob,Position=UDim2.fromOffset(80,8),Size=UDim2.fromOffset(CFG_W-92,14),TextXAlignment=Enum.TextXAlignment.Right,TextTruncate=Enum.TextTruncate.AtEnd},cfg)
 local statusToken=0
 local function status(text,kind)
-statusToken = statusToken + 1 local mine=statusToken cfgStatus.Text=text
+statusToken+=1 local mine=statusToken cfgStatus.Text=text
 cfgStatus.TextColor3=kind=="good"and CFG_GOOD or kind=="bad"and CFG_BAD or M.Knob
 task.delay(3.5,function()if statusToken==mine then cfgStatus.Text=""end end)
 end
@@ -1653,9 +1579,6 @@ table.clear(keyed)
 local ok,res=pcall(buildMain)
 if not ok then
 warn("[Luke] Main menu failed:",res)
-pcall(function()
-if Library and Library.Notify then Library:Notify("Menu error: check F9 console",6) end
-end)
 placeValue.Text="Error - check console (F9)"
 return
 end
@@ -1761,7 +1684,7 @@ local g={Title=title,Rows={}}
 local function push(row)g.Rows[#g.Rows+1]=row end
 function g:AddToggle(idx,info)
 info=info or{}
-local t={Type="Toggle",Value=info.Default==true,Text=info.Text,Callback=info.Callback,Name=idx}
+local t={Type="Toggle",Value=info.Default==true,Text=info.Text,Callback=info.Callback}
 addChanged(t)
 addAccessories(t)
 function t:SetValue(v)
@@ -1996,28 +1919,9 @@ for _,k in ipairs(keyPickers)do
 if k.Value==name and k.Mode=="Hold"and k.Sync and k.Parent then k.Parent:SetValue(false)end
 end
 end))
-Lib.EditMobileButtons=function()
-if not isMobile then return nil end
-ensureMobileDock()
-mobileEditMode=not mobileEditMode
-if mobileDock then mobileDock.Visible=true end
-return mobileEditMode
-end
-Lib.IsMobile=isMobile
 return Lib,TM,SM
 end)()
-end)
-local Library,ThemeManager,SaveManager
-if _lukeLibOk then
-Library,ThemeManager,SaveManager=_lukeLibA,_lukeLibB,_lukeLibC
-else
-warn("[Luke] UI library error:", _lukeLibA)
-end
 local Options,Toggles=genv.Options,genv.Toggles
-if not Library then
-warn("[Luke] UI library failed to load - check F9 console for the real error")
-return
-end
 Library.ShowCustomCursor=not IS_TOUCH
 Library.NotifySide="Left"
 
@@ -2087,7 +1991,7 @@ task.spawn(function()
 local n=0
 for _,d in ipairs(Workspace:GetDescendants())do
 trackHum(d)
-n = n + 1
+n+=1
 if n%3000==0 then task.wait()end
 end
 end)
@@ -2328,9 +2232,9 @@ local out,buf,n,bits,acc={},{},0,0,0
 for i=1,#data do
 local v=lk[string.byte(data,i)]
 if v then
-acc=acc*64+v bits = bits + 6
+acc=acc*64+v bits+=6
 if bits>=8 then
-bits = bits - 8
+bits-=8
 local d=2^bits
 buf[#buf+1]=string.char(math.floor(acc/d))
 acc=acc%d
@@ -2363,11 +2267,11 @@ for i=1,#str do
 local v=lut[str:byte(i)]
 if v then
 acc=acc*64+v
-bits = bits + 6
+bits+=6
 if bits>=8 then
-bits = bits - 8
+bits-=8
 local d=2^bits
-n = n + 1
+n+=1
 out[n]=string.char(math.floor(acc/d)%256)
 acc=acc%d
 end
@@ -2387,7 +2291,7 @@ local emb=SKY_EMB[name]and SKY_EMB[name][face]
 local file="Luke enhancements/Skies/"..safe.."_"..face..(emb and".jpg"or".png")
 if isfile and isfile(file)then
 props["Skybox"..face]=getcustomasset(file)
-pending = pending - 1
+pending-=1
 else
 task.spawn(function()
 local ok,err=pcall(function()
@@ -2397,7 +2301,7 @@ writefile(file,data)
 props["Skybox"..face]=getcustomasset(file)
 end)
 if not ok then failed=failed or tostring(err)end
-pending = pending - 1
+pending-=1
 end)
 end
 end
@@ -2697,13 +2601,13 @@ local list=RULES[g]
 local paths,pending,fails={},0,0
 for i,rule in ipairs(list)do
 if rule.u then
-pending = pending + 1
+pending+=1
 task.spawn(function()
 local ok,res
 if rule.b64 then ok,res=pcall(V.embeddedPng,rule.b64)end
 if not(ok and res)then ok,res=pcall(download,rule.u)end
-if ok and res then paths[i]=res else fails = fails + 1 end
-pending = pending - 1
+if ok and res then paths[i]=res else fails+=1 end
+pending-=1
 end)
 end
 end
@@ -2723,11 +2627,11 @@ if ok and a then target=a end
 end
 end
 if target then
-n = n + 1
+n+=1
 local entry={target=target,group=g,scale=rule.scale,tex=rule.tex,joints=rule.joints}
 for _,id in ipairs(rule.ids)do lookup[id]=entry end
 else
-fails = fails + 1
+fails+=1
 end
 end
 
@@ -2933,7 +2837,7 @@ for _,d in ipairs(game:GetDescendants())do
 if U.dead then return end
 apply(d)
 if not first then handleAll(d)end
-n = n + 1
+n+=1
 if n%1000==0 then task.wait()end
 end
 end
@@ -3067,19 +2971,8 @@ rg:AddToggle("RageVoid",{Text="void spam",Default=false})
 rg:AddSlider("RageVoidHide",{Text="void hide",Default=0.25,Min=0.05,Max=2,Rounding=2,Suffix=" s"})
 rg:AddSlider("RageVoidAttack",{Text="void attack",Default=0.1,Min=0.05,Max=2,Rounding=2,Suffix=" s"})
 rg:AddToggle("RageHud",{Text="status text",Default=true})
-rg:AddDropdown("RageStyle",{Text="ragebot style",Values={"Ragebot","Ragebot V2","Frie Rage","Aurora Rage"},Default="Ragebot"})
-rg:AddDropdown("RagePriority",{Text="target priority",Values={"Closest","Lowest Health","Furthest"},Default="Closest"})
-rg:AddDropdown("RageHitPart",{Text="hit part",Values={"Head","HumanoidRootPart","Torso","UpperTorso","Closest","Random"},Default="Head"})
-rg:AddToggle("RagePrediction",{Text="prediction (V2)",Default=false})
-rg:AddSlider("RagePredictionMult",{Text="prediction multiplier",Default=1.2,Min=0.1,Max=3,Rounding=1})
-rg:AddToggle("RageJitter",{Text="hit part jitter (Frie)",Default=false})
-rg:AddToggle("RageEvasion",{Text="evasion (Frie)",Default=false})
-rg:AddToggle("RageHealthSave",{Text="health save (Aurora)",Default=false})
-rg:AddSlider("RageHealthThreshold",{Text="health save threshold",Default=10,Min=1,Max=100,Rounding=0})
-rg:AddToggle("RageUnderground",{Text="underground attack (Aurora)",Default=false})
 do
--- Compatible Ragebot V2 / Frie Rage / Aurora Rage profiles share Luke's Rivals remote adapter.
--- This avoids importing Swiftnoob's private module graph and creating a second conflicting UI/runtime.
+-- ragebot (copied from the UE ragebot): fires UseItem at the closest enemy, optional void-spam phases
 local RG={util=nil,enum=nil,FC=nil,UseItem=nil,loaded=false,started=false,hud="ragebot: idle",heavyN=0,atkN=0,lastFire=0,phaseHide=false,phaseUntil=0}
 local function rgLoad()
 if RG.loaded then return true end
@@ -3136,71 +3029,20 @@ end
 local function pickTarget()
 local myRoot=getRoot(LP.Character)
 if not myRoot then return nil end
-local style=O("RageStyle")or"Ragebot"
-local priority=O("RagePriority")or"Closest"
-local best,bestPart,bestRoot,bestScore
+local best,bestHead,bestRoot,bestDist
+bestDist=1e9
 for _,plr in ipairs(Players:GetPlayers())do
 if isEnemy(plr)and isAlive(plr)then
 local char=plr.Character
-local root=getRoot(char)
-local hum=char and char:FindFirstChildOfClass("Humanoid")
-if root and hum and not hasFF(char)then
-local distance=(root.Position-myRoot.Position).Magnitude
-if distance<2000 then
-local score=distance
-if priority=="Lowest Health"then score=hum.Health
-elseif priority=="Furthest"then score=-distance end
-if bestScore==nil or score<bestScore then
-local partName=O("RageHitPart")or"Head"
-local part
-if style=="Frie Rage"and T("RageJitter")then
-local choices={"Head","Torso","UpperTorso"}
-part=char:FindFirstChild(choices[math.random(1,#choices)])
-elseif partName=="Closest"then
-local near,nearD
-for _,candidate in ipairs(char:GetChildren())do
-if candidate:IsA("BasePart")then
-local d=(candidate.Position-myRoot.Position).Magnitude
-if not nearD or d<nearD then near,nearD=candidate,d end
-end
-end
-part=near
-elseif partName=="Random"then
-local choices={"Head","HumanoidRootPart","UpperTorso","Torso"}
-for _=1,#choices do
-local candidate=char:FindFirstChild(choices[math.random(1,#choices)])
-if candidate and candidate:IsA("BasePart")then part=candidate break end
-end
-else
-part=char:FindFirstChild(partName)
-end
-part=part or getHead(char)
-if part then bestScore=score;best,bestPart,bestRoot=plr,part,root end
+local head,root=getHead(char),getRoot(char)
+if head and root and not hasFF(char)then
+local d=(root.Position-myRoot.Position).Magnitude
+if d<bestDist and d<2000 then bestDist=d best,bestHead,bestRoot=plr,head,root end
 end
 end
 end
+return best,bestHead,bestRoot
 end
-end
-return best,bestPart,bestRoot
-end
-local function rageHealthPaused()
-if not T("RageHealthSave")then return false end
-local ch=LP.Character
-local hum=ch and ch:FindFirstChildOfClass("Humanoid")
-return hum~=nil and hum.Health<=(O("RageHealthThreshold")or 10)
-end
-local function frieEvade(targetRoot)
-if O("RageStyle")~="Frie Rage"or not T("RageEvasion")or not targetRoot then return end
-local myRoot=getRoot(LP.Character)
-if not myRoot then return end
-local away=myRoot.Position-targetRoot.Position
-local side=Vector3.new(-away.Z,0,away.X)
-if side.Magnitude<0.01 then return end
-local velocity=myRoot.AssemblyLinearVelocity
-local strafe=side.Unit*18
-myRoot.AssemblyLinearVelocity=Vector3.new(strafe.X,velocity.Y,strafe.Z)
-end
-
 local function getItem()
 local lf=RG.FC.LocalFighter
 return lf and lf.EquippedItem
@@ -3226,7 +3068,7 @@ if not item then equipSlot(3)item=getItem()end
 return item
 end
 local function inVoidHide()
-if not T("RageVoid")and not(O("RageStyle")=="Aurora Rage"and T("RageUnderground"))then return false end
+if not T("RageVoid")then return false end
 local now=tick()
 if now>=RG.phaseUntil then
 RG.phaseHide=not RG.phaseHide
@@ -3282,16 +3124,14 @@ local aim=enum:ToEnum("StartAiming")
 local objectId=item:Get("ObjectID")
 RG.atkN=RG.atkN%2+1
 local atk=enum:ToEnum("Attack"..RG.atkN)or enum:ToEnum("Attack1")or true
-local voidOn=T("RageVoid")or(O("RageStyle")=="Aurora Rage"and T("RageUnderground"))
+local voidOn=T("RageVoid")
 local origin=root.Position+Vector3.new(0,3,0)
 local myRoot=getRoot(LP.Character)
 if myRoot and not voidOn then origin=myRoot.Position+Vector3.new(0,1.5,0)end
-local targetPos=head.Position
-if T("RagePrediction")then targetPos = targetPos + root.AssemblyLinearVelocity*((O("RagePredictionMult")or 1.2)/10) end
-local aimCF=CFrame.lookAt(origin,targetPos)
-if (voidOn or (O("RageStyle")=="Aurora Rage" and T("RageUnderground"))) and not inVoidHide()then
+local aimCF=CFrame.lookAt(origin,head.Position)
+if voidOn and not inVoidHide()then
 applyCF(CFrame.lookAt(head.Position+Vector3.new(0,3,0),head.Position))
-elseif (voidOn or (O("RageStyle")=="Aurora Rage" and T("RageUnderground"))) and inVoidHide()then
+elseif voidOn and inVoidHide()then
 applyCF(voidCF(myRoot and myRoot.Position or origin))
 setHud("void spamming...")
 return
@@ -3329,44 +3169,37 @@ while not U.dead do
 if not T("RageOn")then
 RG.hud="ragebot: idle"
 task.wait(0.15)
-else
+continue
+end
 local target,head,root=pickTarget()
-if rageHealthPaused()then
-RG.hud="health save: waiting"
-task.wait(0.08)
-elseif not target or not head then
+if not target or not head then
 RG.hud="ragebot: idle"
-if (T("RageVoid")or (O("RageStyle")=="Aurora Rage" and T("RageUnderground")))and inVoidHide()then
+if T("RageVoid")and inVoidHide()then
 local myRoot=getRoot(LP.Character)
 if myRoot then applyCF(voidCF(myRoot.Position))end
 RG.hud="void spamming..."
 end
 task.wait(0.05)
-else
-if O("RageStyle")=="Frie Rage"then frieEvade(root)end
+continue
+end
 local item=ensureWeapon()
 if not item then
 RG.hud="invalid weapons for ragebot"
 task.wait(0.1)
-else
+continue
+end
 local rate=(O("RageRate")or 8)/1000
-if tick()-RG.lastFire<rate then
-task.wait(0.01)
-else
+if tick()-RG.lastFire<rate then task.wait(0.01)continue end
 RG.lastFire=tick()
 local mode=O("RageMode")or"gun"
 if mode=="knife"then
 fireKnife(item,head)
-RG.hud=(O("RageStyle")or"Ragebot").." | backstabbing @"..target.Name
+RG.hud="backstabbing @"..target.Name
 else
 fireGun(item,head,root)
-if not(T("RageVoid")and inVoidHide())then RG.hud=(O("RageStyle")or"Ragebot").." | killing @"..target.Name end
+if not(T("RageVoid")and inVoidHide())then RG.hud="killing @"..target.Name end
 end
 task.wait(rate)
-end
-end
-end
-end
 end
 end)
 end
@@ -3401,6 +3234,9 @@ sa:AddToggle("SilentFovShow",{Text="visualise fov",Default=false})
 sa:AddToggle("FovSpin",{Text="spin fov (rainbow)",Default=false})
 sa:AddSlider("FovSpinSpeed",{Text="spin speed",Default=10,Min=1,Max=30,Rounding=0})
 sa:AddToggle("FovFilled",{Text="filled fov circle",Default=false})
+local t=Tabs.Combat:AddRightGroupbox("targeting")
+t:AddToggle("TeamCheck",{Text="team check (ignore teammates)",Default=true})
+t:AddDropdown("AimHitbox",{Text="target hitbox",Values={"Head","Torso","Random","Closest Part"},Default="Head"})
 end
 do
 local e=Tabs.Visuals:AddLeftGroupbox("enemy esp")
@@ -3429,6 +3265,9 @@ c:AddLabel("fill color"):AddColorPicker("ChamsFill",{Default=Color3.fromRGB(255,
 c:AddSlider("ChamsFillT",{Text="fill transparency",Default=0.5,Min=0,Max=1,Rounding=2})
 c:AddLabel("outline color"):AddColorPicker("ChamsOutline",{Default=Color3.fromRGB(255,255,255),Title="chams outline"})
 c:AddToggle("ChamsDepth",{Text="visible depth check",Default=false,Tooltip="Hide chams behind walls"})
+local hud=Tabs.Visuals:AddRightGroupbox("target hud card")
+hud:AddToggle("TargetHud",{Text="enable target info hud",Default=false})
+hud:AddSlider("TargetHudScale",{Text="hud scale multiplier",Default=1,Min=0.5,Max=2,Rounding=1})
 local ch=Tabs.Visuals:AddRightGroupbox("custom crosshair")
 ch:AddToggle("CrossHideGame",{Text="remove game crosshair",Default=false,Tooltip="Hides the game's own crosshair / reticle"})
 ch:AddToggle("Cross",{Text="custom crosshair",Default=false}):AddColorPicker("CrossColor",{Default=Color3.fromRGB(0,255,120),Title="crosshair color"})
@@ -3487,68 +3326,17 @@ end
 
 do
 local g=Tabs.Move:AddLeftGroupbox("movement")
-g:AddToggle("SpeedOn",{Text="Velocity Speed",Default=false,Tooltip="Sets your horizontal velocity along your walk direction (no WalkSpeed edits)"})
-g:AddSlider("SpeedVel",{Text="Velocity Speed",Default=32,Min=8,Max=300,Rounding=0,Suffix=" studs/s"})
+g:AddToggle("SpeedOn",{Text="enable velocity speed",Default=false,Tooltip="Sets your horizontal velocity along your walk direction (no WalkSpeed edits)"})
+g:AddSlider("SpeedVel",{Text="velocity speed",Default=32,Min=8,Max=300,Rounding=0,Suffix=" studs/s"})
 g:AddToggle("Noclip",{Text="noclip",Default=false})
-g:AddToggle("Bhop",{Text="Bunnyhop",Default=false})
-local hs=g
-hs:AddToggle("HyperSlide",{Text="Hyper Slide",Default=false,Tooltip="Rivals only. Keeps the slide cooldown at zero and follows the player with an invisible ceiling.",Callback=function(v)
-if v then
-if game.GameId~=6035872082 then notify("Hyper Slide only works in Rivals",4);task.defer(function()if Toggles.HyperSlide then Toggles.HyperSlide:SetValue(false)end end);return end
-if U.hyperSlideConn then pcall(function()U.hyperSlideConn:Disconnect()end) U.hyperSlideConn=nil end
-U.hyperSlideMech=nil
-U.hyperSlideLoading=true
-task.spawn(function()
-local ok,ctrl=pcall(function()return LP:WaitForChild("PlayerScripts",8):WaitForChild("Controllers",8) end)
-if ok and ctrl then local good,mech=pcall(require,ctrl:WaitForChild("MechanicsController",8));if good then U.hyperSlideMech=mech end end
-U.hyperSlideLoading=false
-end)
-if not U.hyperSlideCeiling then
-local ceiling=Instance.new("Part")
-ceiling.Name="LukeHyperSlideCeiling";ceiling.Size=Vector3.new(8,0.3,8);ceiling.Anchored=true;ceiling.CanCollide=true;ceiling.Transparency=1;ceiling.CanQuery=false;ceiling.CanTouch=false;ceiling.Material=Enum.Material.SmoothPlastic;ceiling.Parent=Workspace
-U.hyperSlideCeiling=ceiling
-end
-U.hyperSlideConn=RunService.Heartbeat:Connect(function()
-if U.dead or not T("HyperSlide") then return end
-local mech=U.hyperSlideMech
-if mech and tonumber(mech._sliding_cooldown) and mech._sliding_cooldown>0 then pcall(function()mech._sliding_cooldown=0 end) end
-local ch=LP.Character;local root=ch and ch:FindFirstChild("HumanoidRootPart")
-if root and U.hyperSlideCeiling then U.hyperSlideCeiling.CFrame=CFrame.new(root.Position+Vector3.new(0,2.42,0)) end
-end)
-else
-if U.hyperSlideConn then pcall(function()U.hyperSlideConn:Disconnect()end) U.hyperSlideConn=nil end
-U.hyperSlideMech=nil;U.hyperSlideLoading=false
-if U.hyperSlideCeiling then pcall(function()U.hyperSlideCeiling:Destroy()end);U.hyperSlideCeiling=nil end
-end
-end})
-onCleanup(function()
-if U.hyperSlideConn then pcall(function()U.hyperSlideConn:Disconnect()end);U.hyperSlideConn=nil end
-if U.hyperSlideCeiling then pcall(function()U.hyperSlideCeiling:Destroy()end);U.hyperSlideCeiling=nil end
-end)
-end
-local air=Tabs.Move:AddLeftGroupbox("air movement")
-air:AddToggle("AirSlide",{Text="Air Slide",Default=false,Tooltip="Applies both requested FFlags while enabled. When disabled, writes to either flag are blocked by the session guard.",Callback=function(v)
-U.airSlideActive=v==true
-airFlagState.enabled=U.airSlideActive
-if type(rawSetFFlag)~="function" then notify("setfflag is not available on this executor",4);return end
-if v then
-local guardedSetFFlag=genv.setfflag
-if type(guardedSetFFlag)~="function" then notify("FFlag guard is unavailable",4);return end
-local ok,err=pcall(function()
-guardedSetFFlag(AIR_FLAG,"99999999999")
-guardedSetFFlag(AIR_FPS_FLAG,"999999999999999999999")
-end)
-if ok then print("[Delta] FFlags applied.") else warn("[Delta] Failed:",err) end
-end
--- Do not write reset values when disabled: both flags remain protected by the guard.
-end})
+g:AddToggle("Bhop",{Text="auto bunnyhop (b-hop)",Default=false})
 local f=Tabs.Move:AddRightGroupbox("other")
 f:AddToggle("FlyOn",{Text="flight / fly hack",Default=false})
 :AddKeyPicker("FlyKey",{Default="F",Mode="Toggle",Text="fly",SyncToggleState=true})
 f:AddSlider("FlySpeed",{Text="flight speed",Default=60,Min=10,Max=300,Rounding=0})
-f:AddToggle("InfJump",{Text="Inf Double Jump",Default=false})
-f:AddToggle("JumpOn",{Text="Jump Power",Default=false})
-f:AddSlider("JumpPower",{Text="Jump Power Amount",Default=80,Min=20,Max=300,Rounding=0})
+f:AddToggle("InfJump",{Text="infinite double jumps",Default=false})
+f:AddToggle("JumpOn",{Text="jump power override",Default=false})
+f:AddSlider("JumpPower",{Text="jump power",Default=80,Min=20,Max=300,Rounding=0})
 end
 do
 local vl=Tabs.Misc:AddRightGroupbox("valorant")
@@ -3586,6 +3374,7 @@ elseif F.rapidFire and not(Toggles.RapidFireOn and Toggles.RapidFireOn.Value)the
 end})
 local rf=Tabs.Misc:AddRightGroupbox("rapid fire")
 rf:AddToggle("RapidFireOn",{Text="rapid fire",Default=false,Tooltip="Removes spread / recoil and weapon cooldowns (exact in Rivals, best effort on tool values in other games). Turn off to restore.",Callback=function(v)if F.rapidFire then F.rapidFire(v)end end})
+end
 local ANIM_PRESETS={
 ["gun"]="rbxassetid://107728954756412",["hip bounce"]="rbxassetid://103606174140721",
 ["gangnam style"]="rbxassetid://129764254213842",["ghost floating"]="rbxassetid://112082806790047",
@@ -3632,7 +3421,7 @@ w:AddDropdown("WeatherType",{Text="type",Values={"Rain","Snow","Ash"},Default="R
 w:AddSlider("WeatherRate",{Text="rate",Default=1,Min=0.1,Max=10,Rounding=1,Suffix="x"})
 end
 do
-local an=Tabs.Move:AddRightGroupbox("Player Animation")
+local an=Tabs.Move:AddRightGroupbox("animation player")
 an:AddToggle("AnimOn",{Text="enable animation",Default=false})
 local names=sortedKeys(ANIM_PRESETS)
 table.insert(names,1,"custom")
@@ -3736,14 +3525,11 @@ do
 local u=Tabs.Settings:AddRightGroupbox("game utilities")
 u:AddButton({Text="rejoin server",Func=function()F.rejoin()end})
 u:AddButton({Text="server hop",Func=function()F.hop()end})
-u:AddToggle("AutoExecute",{Text="auto execute",Default=false,Tooltip="Runs this script automatically when you join a game. Needs the script saved as 'Luke enhancements.txt' in your executor workspace folder.",Callback=function(v)if F.autoExec then F.autoExec(v)end end})
+u:AddButton({Text="performance report",Func=function()U.profile(10)end})
+u:AddToggle("AutoExecute",{Text="auto execute",Default=false,Tooltip="Runs this script automatically when you join a game. Needs the script saved as 'Luke Enhancements.txt' in your executor workspace folder.",Callback=function(v)if F.autoExec then F.autoExec(v)end end})
 u:AddButton({Text="unload",Func=function()F.unload()end})
 local m=Tabs.Settings:AddLeftGroupbox("menu")
-m:AddLabel("menu bind"):AddKeyPicker("MenuKeybind",{Default="T",NoUI=true,Text="menu keybind"})
-m:AddButton({Text="Edit Keybinds",Func=function()
-if Library.EditMobileButtons then local active=Library.EditMobileButtons();if active~=false then notify(active and "Move mode on: drag each pinned mobile toggle" or "Move mode off",3) else notify("Use the keyboard icon beside each toggle to edit its keybind",4) end end
-end})
-m:AddLabel("Use the keyboard icon beside any toggle to assign a key. On mobile, tap M to pin a toggle, then use Edit Keybinds to enter move mode and reposition each floating button.",true)
+m:AddLabel("menu bind"):AddKeyPicker("MenuKeybind",{Default="RightShift",NoUI=true,Text="menu keybind"})
 Library.ToggleKeybind=Options.MenuKeybind
 ThemeManager:SetLibrary(Library)
 SaveManager:SetLibrary(Library)
@@ -4097,6 +3883,62 @@ else
 cross.root.Rotation=O("CrossAngle")or 0
 end
 end
+local hud={}
+do
+local f=Instance.new("Frame")
+f.AnchorPoint=Vector2.new(0.5,1)
+f.Position=UDim2.new(0.5,0,1,-130)
+f.Size=UDim2.fromOffset(230,62)
+f.BackgroundColor3=Color3.fromRGB(18,18,22)
+f.BackgroundTransparency=0.1
+f.BorderSizePixel=0
+f.Visible=false
+f.Parent=overlay
+Instance.new("UICorner",f).CornerRadius=UDim.new(0,6)
+hud.scale=Instance.new("UIScale",f)
+local st=Instance.new("UIStroke",f);st.Color=Color3.fromRGB(60,60,70)
+local function label(y,size)
+local l=Instance.new("TextLabel")
+l.BackgroundTransparency=1
+l.Position=UDim2.fromOffset(10,y)
+l.Size=UDim2.new(1,-20,0,size+2)
+l.Font=Enum.Font.Code
+l.TextSize=size
+l.TextColor3=Color3.new(1,1,1)
+l.TextXAlignment=Enum.TextXAlignment.Left
+l.Text=""
+l.Parent=f
+return l
+end
+hud.frame=f
+hud.name=label(6,15)
+hud.info=label(40,12)
+local bg=Instance.new("Frame")
+bg.Position=UDim2.fromOffset(10,26)
+bg.Size=UDim2.new(1,-20,0,8)
+bg.BackgroundColor3=Color3.fromRGB(40,40,46)
+bg.BorderSizePixel=0
+bg.Parent=f
+hud.bar=Instance.new("Frame")
+hud.bar.Size=UDim2.fromScale(1,1)
+hud.bar.BorderSizePixel=0
+hud.bar.Parent=bg
+end
+local function updateHud()
+if not T("TargetHud")then hud.frame.Visible=false;return end
+local tgt=State.aimTarget or State.silentTarget or getTarget(400,"Head","Crosshair",false)
+State.hudTarget=tgt
+if tgt then State.recentKey,State.recentT=tgt.key,tick()end
+if not tgt then hud.frame.Visible=false;return end
+hud.frame.Visible=true
+hud.scale.Scale=O("TargetHudScale")or 1
+local h=tgt.hum
+local frac=math.clamp(h.Health/math.max(h.MaxHealth,1),0,1)
+hud.name.Text=tgt.display..((tgt.player and tgt.display~=tgt.name)and(" (@"..tgt.name..")")or"")
+hud.bar.Size=UDim2.fromScale(frac,1)
+hud.bar.BackgroundColor3=Color3.fromRGB(255,60,60):Lerp(Color3.fromRGB(0,255,90),frac)
+hud.info.Text=string.format("HP %d/%d  |  %d studs",h.Health,h.MaxHealth,(tgt.pos-Camera.CFrame.Position).Magnitude)
+end
 local function playSound(id,vol)
 task.spawn(function()
 local s=Instance.new("Sound")
@@ -4132,7 +3974,7 @@ end
 local markerToken=0
 local function flashMarker(kill)
 if not T("Hitmarker")then return end
-markerToken = markerToken + 1
+markerToken+=1
 local my=markerToken
 local o=aimOrigin()
 marker.root.Position=UDim2.fromOffset(o.X,o.Y)
@@ -4770,11 +4612,11 @@ for i=1,#data do
 local value=lookup[string.byte(data,i)]
 if value then
 acc=bit32.band(bit32.bor(bit32.lshift(acc,6),value),0xFFFFFF)
-bits = bits + 6
+bits+=6
 if bits>=8 then
-bits = bits - 8
+bits-=8
 buffer.writeu8(out,written,bit32.band(bit32.rshift(acc,bits),255))
-written = written + 1
+written+=1
 end
 end
 end
@@ -5008,9 +4850,9 @@ for i=0,19 do
 local position=i/19
 local hue=position
 if animate then
-hue = hue + state.rainbow
+hue+=state.rainbow
 if hue>1 then
-hue = hue - 1
+hue-=1
 end
 end
 points[#points+1]=ColorSequenceKeypoint.new(position,Color3.fromHSV(hue,0.5,1))
@@ -5705,10 +5547,10 @@ end
 local points={}
 local count=0
 for name,part in pairs(record.parts)do
-count = count + 1
+count+=1
 local position=part.Position
 if name=="UpperTorso"then
-position = position + Vector3.new(0,part.Size.Y/3,0)
+position+=Vector3.new(0,part.Size.Y/3,0)
 end
 points[name]=esp_project(position)
 end
@@ -6033,7 +5875,7 @@ root_frame.Position=from_offset(point.X,point.Y)
 root_frame.ZIndex=-studs
 local fade_time=max(tonumber(settings.world_fade)or 0.2,0.001)
 if elapsed then
-elapsed = elapsed + delta
+elapsed+=delta
 local alpha=clamp(elapsed/fade_time,0,1)
 for object,property in pairs(fades)do
 object[property]=alpha
@@ -6062,7 +5904,7 @@ end
 local targetFrameAccumulator=0
 connection=run_service.RenderStepped:Connect(LPH_NO_VIRTUALIZE(function(delta)
 -- World ESP labels do not need a full-rate update; cap each target to 30 Hz.
-targetFrameAccumulator = targetFrameAccumulator + delta
+targetFrameAccumulator+=delta
 if targetFrameAccumulator<1/30 then return end
 delta=targetFrameAccumulator
 targetFrameAccumulator=0
@@ -6244,7 +6086,7 @@ local espFrameAccumulator=0
 local healthbarBuildAccumulator=0
 run_service.RenderStepped:Connect(LPH_NO_VIRTUALIZE(function(delta)
 -- Cap player ESP work at 60 Hz on high-refresh devices.
-espFrameAccumulator = espFrameAccumulator + delta
+espFrameAccumulator+=delta
 if espFrameAccumulator<1/60 then return end
 delta=espFrameAccumulator
 espFrameAccumulator=0
@@ -6269,8 +6111,8 @@ end
 local state=esp.healthbar
 if s.healthbar_moving and s.healthbar then
 local step=delta*state.count/3*(tonumber(s.healthbar_speed)or 1)
-state.rainbow = state.rainbow + step
-state.elapsed = state.elapsed + step
+state.rainbow+=step
+state.elapsed+=step
 if state.rainbow>1 then
 state.rainbow=0
 end
@@ -6283,7 +6125,7 @@ state.order[index]=previous[index-1]
 end
 end
 -- Rebuilding a 20-keypoint ColorSequence every frame is unnecessarily expensive.
-healthbarBuildAccumulator = healthbarBuildAccumulator + delta
+healthbarBuildAccumulator+=delta
 if healthbarBuildAccumulator>=0.05 then
 healthbarBuildAccumulator=0
 esp_healthbar_apply(esp_healthbar_build(true))
@@ -6297,7 +6139,7 @@ if pulse.value<-1 or pulse.value>3 then
 pulse.direction=not pulse.direction
 pulse.value=clamp(pulse.value,-1,3)
 end
-pulse.value = pulse.value + pulse.direction and-delta or delta
+pulse.value+=pulse.direction and-delta or delta
 highlight.FillColor=esp_invert(s.chams_color2,pulse.value)
 highlight.FillTransparency=min(pulse.value,reference)
 elseif pulse.direction~=nil then
@@ -6611,7 +6453,7 @@ F.skyStep=skyStep
 local skyAcc=0
 bind(RunService.Heartbeat,function(dt)
 if not T("SkyOn")then skyAcc=0 return end
-skyAcc = skyAcc + dt
+skyAcc+=dt
 if skyAcc<0.5 then return end
 skyAcc=0
 pcall(skyStep,true)
@@ -6675,7 +6517,7 @@ if(obj:IsA("Texture")or obj:IsA("Decal"))and stripped[obj]==nil then
 stripped[obj]=obj.Transparency
 obj.Transparency=1
 end
-n = n + 1
+n+=1
 if n%2000==0 then task.wait()end
 end
 end)
@@ -6766,7 +6608,7 @@ local n=0
 for _,root in ipairs({Workspace,Lighting})do
 for _,obj in ipairs(root:GetDescendants())do
 patch(obj)
-n = n + 1
+n+=1
 if n%2000==0 then task.wait()end
 end
 end
@@ -6918,7 +6760,7 @@ for url in pairs(urls)do list[#list+1]=url end
 local files,idx,done,failed={},0,0,0
 local function worker()
 while true do
-idx = idx + 1
+idx+=1
 local url=list[idx]
 if not url then break end
 local f=fileFor(url)
@@ -6929,8 +6771,8 @@ assert(data,"download failed")
 writefile(f,data)
 end
 end)
-if okF and isfile(f)then files[url]=f else failed = failed + 1 end
-done = done + 1
+if okF and isfile(f)then files[url]=f else failed+=1 end
+done+=1
 end
 end
 for _=1,6 do task.spawn(worker)end
@@ -7137,7 +6979,7 @@ end
 if pack.fontUrl then urls[pack.fontUrl]=true end
 end
 for url in pairs(urls)do
-if not isfile(fileFor(url))then fresh = fresh + 1 end
+if not isfile(fileFor(url))then fresh+=1 end
 end
 if fresh>0 then notify("texture pack: downloading "..fresh.." files (first time only)...",5)end
 local files,failed=fetchAll(urls)
@@ -7153,7 +6995,7 @@ local n=0
 for _,obj in ipairs(root:GetDescendants())do
 if U.dead or again then return end
 pcall(patch,obj)
-n = n + 1
+n+=1
 if n%1500==0 then task.wait()end
 end
 conns[#conns+1]=root.DescendantAdded:Connect(function(o)
@@ -7212,8 +7054,6 @@ if not c then return end
 if T("FlyOn")then
 if not move.flying then move.flying=true end
 h.PlatformStand=true
-pcall(function()h:ChangeState(Enum.HumanoidStateType.Physics)end)
-if r.Anchored then r.Anchored=false end
 local look=Camera.CFrame.LookVector
 local flat=Vector3.new(look.X,0,look.Z)
 flat=flat.Magnitude>0 and flat.Unit or Vector3.zero
@@ -7222,14 +7062,11 @@ local fwd=md:Dot(flat)
 local side=md:Dot(Camera.CFrame.RightVector)
 local dir=look*fwd+Camera.CFrame.RightVector*side
 local vert=0
-if UIS:IsKeyDown(Enum.KeyCode.Space)then vert = vert + 1 end
-if UIS:IsKeyDown(Enum.KeyCode.LeftShift)or UIS:IsKeyDown(Enum.KeyCode.LeftControl)then vert = vert - 1 end
-if IS_TOUCH and h.Jump then vert = vert + 1 end
+if UIS:IsKeyDown(Enum.KeyCode.Space)then vert+=1 end
+if UIS:IsKeyDown(Enum.KeyCode.LeftShift)or UIS:IsKeyDown(Enum.KeyCode.LeftControl)then vert-=1 end
+if IS_TOUCH and h.Jump then vert+=1 end
 local sp=O("FlySpeed")or 60
-local vel=dir*sp+Vector3.new(0,vert*sp,0)
-r.AssemblyLinearVelocity=vel
--- hybrid CFrame so fly still works when the game zeros velocity (common before round / lobby lock)
-r.CFrame=r.CFrame+vel*dt
+r.AssemblyLinearVelocity=dir*sp+Vector3.new(0,vert*sp,0)
 elseif move.flying then
 move.flying=false
 h.PlatformStand=false
@@ -7978,7 +7815,7 @@ end
 local slowT=0
 extrasSlow=function(dt)
 guard("appearance",appearanceStep)
-slowT = slowT + dt
+slowT+=dt
 if slowT>0.5 then slowT=0;guard("names",nameStep)end
 end
 onCleanup(function()
@@ -8014,7 +7851,8 @@ guard("world",worldStep,dt)
 guard("trigger",triggerStep)
 guard("hits",hitDetectStep)
 guard("extrasH",extrasHeartbeat)
-chamsTimer = chamsTimer + dt
+hudTimer+=dt;chamsTimer+=dt
+if hudTimer>0.1 then hudTimer=0;guard("hud",updateHud)end
 if chamsTimer>0.2 then chamsTimer=0;guard("chams",updateChams);guard("effects",effectsStep);guard("extrasS",extrasSlow,0.2)end
 end)
 bind(RunService.Stepped,function()if not U.dead then guard("noclip",noclipStep)end end)
@@ -8296,7 +8134,7 @@ MD3.LYSkinData["Warpstone (Custom Skin)"] = [=[{'src':'Elixir','il':{'Image':'rb
 							break
 						end
 						if child.Name == current.Name then
-							ordinal = ordinal + 1
+							ordinal += 1
 						end
 					end
 					table.insert(parts, 1, current.Name .. "#" .. ordinal)
@@ -9621,7 +9459,7 @@ if rawget(inv,k)==nil then
 local e=_ownEntry(k)
 if e~=nil and pcall(rawset,inv,k,e)then
 _added[k]=inv
-_nAdded = _nAdded + 1
+_nAdded+=1
 end
 end
 end
@@ -9862,7 +9700,7 @@ wp=it.ClientFighter and it.ClientFighter.Player
 end
 if(not wn)and _buildingWep then wn,wp=_buildingWep,_lp end
 if _dbg<4 then
-_dbg = _dbg + 1
+_dbg+=1
 
 end
 if wn and wp==_lp and _eq[wn]and _eq[wn][kind]then return _eq[wn][kind]end
@@ -11282,41 +11120,22 @@ end
 -- avatar ------------------------------------------------------------------
 function SP.resolve(s)
 s=tostring(s or""):gsub("%s","")
-s=s:gsub("^@","")
-local profileId=s:match("roblox%.com/users/(%d+)")or s:match("www%.roblox%.com/users/(%d+)")
-if profileId then s=profileId end
 if s==""then return nil end
-local cached=SP.idCache[s]
-if type(cached)=="number"then return cached end
+local c=SP.idCache[s]
+if c~=nil then return c or nil end
 local n=tonumber(s)
-if n then n=math.floor(n);if n<=0 then n=nil end end
 if not n then
--- Retry failed username lookups instead of permanently caching a typo/network failure.
--- A short per-name cooldown prevents repeated requests while the sync loop is running.
-SP.resolveRetry=SP.resolveRetry or{}
-local now=os.clock()
-if (SP.resolveRetry[s]or 0)>now then return nil end
-SP.resolveRetry[s]=now+3
 local ok,id=pcall(Players.GetUserIdFromNameAsync,Players,s)
-if ok and type(id)=="number"and id>0 then n=id end
+n=ok and id or false
 end
-if type(n)=="number"and n>0 then
 SP.idCache[s]=n
-if SP.resolveRetry then SP.resolveRetry[s]=nil end
-return n
-end
-return nil
+return n or nil
 end
 function SP.getDesc(uid)
 SP.descs=SP.descs or{}
 if SP.descs[uid]then return SP.descs[uid]end
 SP.inDesc=true
-local ok,d=pcall(function()
-if type(Players.GetHumanoidDescriptionFromUserIdAsync)=="function"then
-return Players:GetHumanoidDescriptionFromUserIdAsync(uid)
-end
-return Players:GetHumanoidDescriptionFromUserId(uid)
-end)
+local ok,d=pcall(Players.GetHumanoidDescriptionFromUserIdAsync,Players,uid)
 SP.inDesc=false
 if ok and d then SP.descs[uid]=d return d end
 return nil
@@ -11632,20 +11451,12 @@ end
 end)
 end
 function SP.avatarSync()
-local s1=tostring(O("SpAvId")or"")
-if SP.prev1~=s1 then
+local s1=O("SpAvId")or""
+if SP.prev1==s1 then SP.res1=SP.resolve(s1)end
 SP.prev1=s1
-SP.res1=SP.resolve(s1)
-elseif not SP.res1 and s1~=""then
-SP.res1=SP.resolve(s1)
-end
-local s2=tostring(O("SpAvOtherId")or"")
-if SP.prev2~=s2 then
+local s2=O("SpAvOtherId")or""
+if SP.prev2==s2 then SP.res2=SP.resolve(s2)end
 SP.prev2=s2
-SP.res2=SP.resolve(s2)
-elseif not SP.res2 and s2~=""then
-SP.res2=SP.resolve(s2)
-end
 local myId=T("SpAvOn")and SP.res1 or nil
 local otId=T("SpAvOtherOn")and SP.res2 or nil
 local key=tostring(myId)..":"..tostring(otId)
@@ -11814,10 +11625,10 @@ for _,old in ipairs({"Luke enhancements/Skinchanger/skins_"..hk..".txt",skinStat
 if isfile(old)then pcall(delfile,old)end
 end
 end)
-local AX_NAMES={"Luke enhancements.txt","Luke_Enhancements.txt","Luke Enhancements.lua","Luke_Enhancements.lua","LukeEnhancements.txt"}
+local AX_NAMES={"Luke Enhancements.txt","Luke_Enhancements.txt","Luke Enhancements.lua","Luke_Enhancements.lua","LukeEnhancements.txt"}
 local AX_LOADER=[[
 if not game:IsLoaded()then game.Loaded:Wait()end
-local names={"Luke enhancements.txt","Luke_Enhancements.txt","Luke Enhancements.lua","Luke_Enhancements.lua","LukeEnhancements.txt"}
+local names={"Luke Enhancements.txt","Luke_Enhancements.txt","Luke Enhancements.lua","Luke_Enhancements.lua","LukeEnhancements.txt"}
 for _,f in ipairs(names)do
 if isfile and isfile(f)then
 local ok,code=pcall(readfile,f)
@@ -11855,7 +11666,7 @@ if ok and isfile(path)then wrote[#wrote+1]=dir end
 end
 if queue_on_teleport then pcall(queue_on_teleport,AX_LOADER)end
 if not found then
-notify("auto execute: save this script in your executor's workspace folder as 'Luke enhancements.txt'",8)
+notify("auto execute: save this script in your executor's workspace folder as 'Luke Enhancements.txt'",8)
 elseif#wrote>0 then
 notify("auto execute on ("..found..")",4)
 else
