@@ -42,30 +42,66 @@ local Camera=Workspace.CurrentCamera
 while not Camera do task.wait(0.1);Camera=Workspace.CurrentCamera end
 local U={conns={},cleanups={},dead=false,guis={},nop=function()end}
 genv.LukeEnhancements=U
--- Air Slide FFlag guard: when Air Slide is OFF both flags are blocked for the whole session
--- until the user turns Air Slide back on. Original setfflag is preserved across re-exec.
+-- Air Slide FFlag guard:
+--  ON  -> allow setfflag for the two flags and apply the high values
+--  OFF -> block ANY setfflag to those two flags until YOU turn Air Slide back on
+-- Uses the executor's original setfflag so re-running the script never double-wraps.
 local AIR_FLAG="ExtraFloorRaycastDistanceHipHeightPercent"
 local AIR_FPS_FLAG="TaskSchedulerTargetFps"
 local airFlagState=genv.__LukeFFlagState or {}
 if airFlagState.original==nil then airFlagState.original=genv.setfflag end
-airFlagState.enabled=false
+if airFlagState.enabled==nil then airFlagState.enabled=false end
 genv.__LukeFFlagState=airFlagState
 local rawSetFFlag=airFlagState.original
-U.airSlideActive=false
-if type(rawSetFFlag)=="function" then
+U.airSlideActive=airFlagState.enabled==true
+local function installAirSlideGuard()
+ if type(rawSetFFlag)~="function" then return false end
  genv.__LukeFFlagGuard=true
  genv.setfflag=function(name,...)
   local key=tostring(name)
   if (key==AIR_FLAG or key==AIR_FPS_FLAG) and not airFlagState.enabled then
-   return
+   return -- blocked while Air Slide is off
   end
   return rawSetFFlag(name,...)
  end
-end
-function U.fixAirSlide(force)
- -- no longer writes "0"; blocking is handled by the guard above
  return true
 end
+installAirSlideGuard()
+-- Apply or clear Air Slide. When off, flags stay blocked until the user enables again.
+function U.setAirSlide(on)
+ on=on and true or false
+ U.airSlideActive=on
+ airFlagState.enabled=on
+ genv.__LukeFFlagState=airFlagState
+ if type(rawSetFFlag)~="function" then
+  return false,"setfflag not available"
+ end
+ installAirSlideGuard()
+ if on then
+  local ok,err=pcall(function()
+   -- must go through the live genv.setfflag so enabled=true is respected
+   genv.setfflag(AIR_FLAG,"99999999999")
+   genv.setfflag(AIR_FPS_FLAG,"999999999999999999999")
+  end)
+  if ok then print("[Luke] Air Slide ON (FFlags applied)") else warn("[Luke] Air Slide apply failed:",err) end
+  return ok,err
+ end
+ -- OFF: block first, then try to clear via the ORIGINAL function (bypass) so the effect actually stops
+ airFlagState.enabled=false
+ local okClear=pcall(function()
+  rawSetFFlag(AIR_FLAG,"0")
+  -- FPS flag: leave alone if clearing fails; blocking still prevents others from setting it
+  pcall(rawSetFFlag,AIR_FPS_FLAG,"60")
+ end)
+ print("[Luke] Air Slide OFF (FFlags blocked until you enable again)")
+ return true
+end
+function U.FixAirSlide(force)
+ if force then return U.setAirSlide(false) end
+ return true
+end
+-- default: blocked on load
+pcall(function() U.setAirSlide(false) end)
 local function bind(sig,fn)
 local c=sig:Connect(fn)
 U.conns[#U.conns+1]=c
@@ -3338,18 +3374,9 @@ g:AddSlider("SpeedVel",{Text="velocity speed",Default=32,Min=8,Max=300,Rounding=
 g:AddToggle("Noclip",{Text="noclip",Default=false})
 g:AddToggle("Bhop",{Text="bunnyhop",Default=false})
 g:AddToggle("HyperSlide",{Text="hyper slide",Default=false,Tooltip="Invisible ceiling + zero slide cooldown (Rivals)"})
-g:AddToggle("AirSlide",{Text="air slide",Default=false,Tooltip="Applies both requested FFlags while enabled. When disabled, writes to either flag are blocked until you turn it back on.",Callback=function(v)
-U.airSlideActive=v==true
-airFlagState.enabled=U.airSlideActive
-if type(rawSetFFlag)~="function" then notify("setfflag is not available on this executor",4);return end
-if v then
- local ok,err=pcall(function()
-  genv.setfflag(AIR_FLAG,"99999999999")
-  genv.setfflag(AIR_FPS_FLAG,"999999999999999999999")
- end)
- if ok then print("[Delta] FFlags applied.") else warn("[Delta] Failed:",err) end
-end
--- when disabled the guard blocks both flags for the rest of the session
+g:AddToggle("AirSlide",{Text="air slide",Default=false,Tooltip="ON = apply FFlags. OFF = clear + block both FFlags until you turn this back on.",Callback=function(v)
+local ok,err=U.setAirSlide(v==true)
+if not ok and err then notify(tostring(err),4) end
 end})
 local f=Tabs.Move:AddRightGroupbox("other")
 f:AddToggle("FlyOn",{Text="flight / fly hack",Default=false})
