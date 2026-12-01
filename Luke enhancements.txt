@@ -2926,6 +2926,7 @@ Ragebot=Window:AddTab("ragebot"),
 Visuals=Window:AddTab("visuals"),
 World=Window:AddTab("world"),
 Move=Window:AddTab("movement"),
+Cosmetics=Window:AddTab("cosmetics"),
 Misc=Window:AddTab("misc"),
 Textures=Window:AddTab("textures"),
 Spoofer=Window:AddTab("spoofer"),
@@ -3332,7 +3333,7 @@ g:AddSlider("SpeedVel",{Text="velocity speed",Default=32,Min=8,Max=300,Rounding=
 g:AddToggle("Noclip",{Text="noclip",Default=false})
 g:AddToggle("Bhop",{Text="bunnyhop",Default=false})
 g:AddToggle("HyperSlide",{Text="hyper slide",Default=false,Tooltip="Invisible ceiling + zero slide cooldown (Rivals)"})
-g:AddToggle("AirSlide",{Text="air slide",Default=false,Tooltip="Client-side air slide (no FFlags). Lets you slide in the air via a hidden floor plate + zero slide cooldown. Turns off cleanly with the toggle."})
+g:AddToggle("AirSlide",{Text="air slide",Default=false,Tooltip="Same idea as ExtraFloorRaycastDistanceHipHeightPercent, but client-side (no FFlags). Invisible ray volume + floor plate under you + zero slide cooldown. Off = removed immediately."})
 local f=Tabs.Move:AddRightGroupbox("other")
 f:AddToggle("FlyOn",{Text="flight / fly hack",Default=false})
 :AddKeyPicker("FlyKey",{Default="F",Mode="Toggle",Text="fly",SyncToggleState=true})
@@ -3352,22 +3353,6 @@ aa:AddSlider("AASpeed",{Text="spin speed",Default=720,Min=30,Max=2000,Rounding=0
 aa:AddSlider("AAJitter",{Text="jitter range",Default=90,Min=5,Max=180,Rounding=0,Suffix=" deg"})
 aa:AddSlider("AAYaw",{Text="static yaw",Default=180,Min=0,Max=360,Rounding=0,Suffix=" deg"})
 aa:AddToggle("AAPause",{Text="pause on attack",Default=true})
-local r=Tabs.Misc:AddRightGroupbox("cosmetic changer")
-r:AddLabel("only you can see the cosmetics!",true)
-r:AddToggle("SkinChangerOn",{Text="cosmetic changer",Default=false,Tooltip="On = load the cosmetic changer and open its menu (Rivals only). Off = only closes the menu, your skins stay active until you unload the script",Callback=function(v)
-if U.skinSilent then return end
-if v then
-if U.skinLoaded then
--- already loaded (still active even with the menu closed): just open the menu
-if F.skinMenuOpen then F.skinMenuOpen()end
-elseif F.loadSkinChanger then F.loadSkinChanger()end
-else
--- turning it off doesn't unload the cosmetic changer, it only closes the menu so the skins stay
-if F.skinMenuClose then F.skinMenuClose()end
-end
-if F.saveSkinState then F.saveSkinState()end
-end})
-r:AddToggle("UnlockAllWeapons",{Text="unlock all weapons",Default=false,Tooltip="Client-side only: shows every weapon as owned in your inventory UI. Works with the cosmetic changer on.",Callback=function()if F.skinReplicate then F.skinReplicate()end end})
 local ck=Tabs.Misc:AddRightGroupbox("charliekirky764677")
 ck:AddToggle("CharlieOn",{Text="charliekirky764677",Default=false,Tooltip="Auto-fires when it sees an enemy (needs line of sight) and every shot goes to the head. Includes rapid fire. Needs hookmetamethod support",Callback=function(v)
 if v then
@@ -3435,6 +3420,22 @@ an:AddSlider("AnimStart",{Text="loop start",Default=0,Min=0,Max=100,Rounding=0,S
 an:AddSlider("AnimEnd",{Text="loop end",Default=100,Min=0,Max=100,Rounding=0,Suffix=" %"})
 end
 do
+do
+local cos=Tabs.Cosmetics:AddLeftGroupbox("cosmetic changer")
+cos:AddLabel("only you can see the cosmetics!",true)
+cos:AddToggle("SkinChangerOn",{Text="cosmetic changer",Default=false,Tooltip="On = load the cosmetic changer and open its menu (Rivals only). Off = only closes the menu, your skins stay active until you unload the script",Callback=function(v)
+if U.skinSilent then return end
+if v then
+if U.skinLoaded then
+if F.skinMenuOpen then F.skinMenuOpen()end
+elseif F.loadSkinChanger then F.loadSkinChanger()end
+else
+if F.skinMenuClose then F.skinMenuClose()end
+end
+if F.saveSkinState then F.saveSkinState()end
+end})
+cos:AddToggle("UnlockAllWeapons",{Text="unlock all weapons",Default=false,Tooltip="Client-side only: shows every weapon as owned in your inventory UI. Works with the cosmetic changer on.",Callback=function()if F.skinReplicate then F.skinReplicate()end end})
+end
 local n=Tabs.Spoofer:AddLeftGroupbox("name spoofer")
 n:AddLabel("only you can see the name spoof!",true)
 n:AddToggle("NSUserOn",{Text="spoof username",Default=false,Callback=function()F.nameApply()end})
@@ -7337,12 +7338,13 @@ do
   U.hyperSlideLoading=false
  end
 end
--- Air Slide (NO FFlags): invisible floor plate under you when airborne so slide raycasts hit,
--- plus zero slide cooldown. Fully client-side; toggling off destroys the plate immediately.
+-- Air Slide (NO FFlags): simulates ExtraFloorRaycastDistanceHipHeightPercent.
+-- A tall invisible query volume under you makes floor raycasts always hit "ground" from very far
+-- (like a huge hip-height raycast %), plus a thin support plate and zero slide cooldown.
+-- Fully client-side; toggle off destroys everything immediately (no stuck client state).
 do
  local on=T("AirSlide")
  if on and r and h then
-  -- shared mechanics controller with hyper slide if already loaded
   if not U.airSlideMech and not U.airSlideLoading then
    U.airSlideLoading=true
    task.spawn(function()
@@ -7362,46 +7364,54 @@ do
   end
   local mech=U.airSlideMech or U.hyperSlideMech
   if mech and type(mech)=="table" then
-   if mech._sliding_cooldown and mech._sliding_cooldown>0 then
-    mech._sliding_cooldown=0
-   end
-   -- some builds expose grounded/sliding flags — keep slide usable mid-air
    pcall(function()
-    if mech._is_sliding==false and h.FloorMaterial==Enum.Material.Air and h.MoveDirection.Magnitude>0.1 then
-     -- do not force _is_sliding true (can desync); floor plate is enough for raycasts
+    if type(mech._sliding_cooldown)=="number" and mech._sliding_cooldown>0 then
+     mech._sliding_cooldown=0
+    end
+    -- keep other common slide timers cleared if present
+    for _,k in ipairs({"_slide_cooldown","sliding_cooldown","SlideCooldown","_ground_timer"}) do
+     if type(mech[k])=="number" and mech[k]>0 then mech[k]=0 end
     end
    end)
   end
-  -- floor plate: only when actually in the air
-  local inAir=(h.FloorMaterial==Enum.Material.Air) or (h:GetState()==Enum.HumanoidStateType.Freefall) or (h:GetState()==Enum.HumanoidStateType.Jumping)
-  if inAir then
-   if not U.airSlideFloor or not U.airSlideFloor.Parent then
-    local floor=Instance.new("Part")
-    floor.Name="LukeAirSlideFloor"
-    floor.Size=Vector3.new(6,0.4,6)
-    floor.Anchored=true
-    floor.CanCollide=true
-    floor.Transparency=1
-    floor.CanQuery=true
-    floor.CanTouch=false
-    floor.Material=Enum.Material.SmoothPlastic
-    floor.Parent=Workspace
-    U.airSlideFloor=floor
-   end
-   -- sit just under the feet so hip/floor raycasts register ground without a hard land
-   local hip=h.HipHeight or 2
-   U.airSlideFloor.CFrame=CFrame.new(r.Position.X, r.Position.Y - hip - 0.35, r.Position.Z)
-  else
-   if U.airSlideFloor then
-    pcall(function()U.airSlideFloor:Destroy()end)
-    U.airSlideFloor=nil
-   end
+  local hip=h.HipHeight or 2
+  local px,py,pz=r.Position.X,r.Position.Y,r.Position.Z
+  -- thin plate just under feet (Humanoid floor contact)
+  if not U.airSlideFloor or not U.airSlideFloor.Parent then
+   local floor=Instance.new("Part")
+   floor.Name="LukeAirSlideFloor"
+   floor.Size=Vector3.new(8,0.25,8)
+   floor.Anchored=true
+   floor.CanCollide=true
+   floor.Transparency=1
+   floor.CanQuery=true
+   floor.CanTouch=false
+   floor.Material=Enum.Material.SmoothPlastic
+   floor.Parent=Workspace
+   U.airSlideFloor=floor
   end
+  U.airSlideFloor.CFrame=CFrame.new(px, py - hip - 0.2, pz)
+  -- tall volume under you: any downward floor raycast (like the FFlag extension) hits this
+  -- CanCollide=false so you don't stand on a giant pillar; CanQuery=true so Raycast hits it
+  local RAY_DEPTH=400
+  if not U.airSlideRay or not U.airSlideRay.Parent then
+   local col=Instance.new("Part")
+   col.Name="LukeAirSlideRay"
+   col.Size=Vector3.new(5,RAY_DEPTH,5)
+   col.Anchored=true
+   col.CanCollide=false
+   col.Transparency=1
+   col.CanQuery=true
+   col.CanTouch=false
+   col.Material=Enum.Material.SmoothPlastic
+   col.Parent=Workspace
+   U.airSlideRay=col
+  end
+  -- top of column sits at the plate; column extends far downward
+  U.airSlideRay.CFrame=CFrame.new(px, py - hip - 0.2 - RAY_DEPTH*0.5, pz)
  else
-  if U.airSlideFloor then
-   pcall(function()U.airSlideFloor:Destroy()end)
-   U.airSlideFloor=nil
-  end
+  if U.airSlideFloor then pcall(function()U.airSlideFloor:Destroy()end); U.airSlideFloor=nil end
+  if U.airSlideRay then pcall(function()U.airSlideRay:Destroy()end); U.airSlideRay=nil end
   U.airSlideMech=nil
   U.airSlideLoading=false
  end
@@ -8069,9 +8079,14 @@ old=genv.hookfunction(Players.GetNameFromUserIdAsync,newcc(repl))
 end)
 end
 local function nsStart()
-if nsStarted or not(T("NSUserOn")or T("NSLocalOn")or T("NSOtherOn"))then return end
-nsStarted=true
+if not(T("NSUserOn")or T("NSLocalOn")or T("NSOtherOn"))then return end
 nsHookAsync()
+if nsStarted then
+ nsCache=nil
+ nsRescan()
+ return
+end
+nsStarted=true
 local roots={}
 local pg=LP:FindFirstChildOfClass("PlayerGui")
 if pg then roots[#roots+1]=pg end
@@ -8101,7 +8116,11 @@ end
 end
 function F.nameApply()
 F.nameHookInstall()
+nsCache=nil
 nsStart()
+if nsStarted then
+ task.defer(nsRescan)
+end
 end
 onCleanup(function()for _,c in ipairs(nsConns)do pcall(function()c:Disconnect()end)end end)
 F.nsStart=nsStart
@@ -8135,7 +8154,8 @@ if F.nsStarted()then
 if os.clock()-(F.nsLastScan or 0)>3 then F.nsLastScan=os.clock()F.nsSig=""end
 F.nsClear()
 local parts={}
-for _,pr in ipairs(F.nsMap())do parts[#parts+1]=pr[1].."="..pr[2]end
+local map=(F.nsMap and F.nsMap())or{}
+for _,pr in ipairs(map)do parts[#parts+1]=tostring(pr[1]).."="..tostring(pr[2])end
 local sig=table.concat(parts,"|")
 if sig~=F.nsSig then F.nsSig=sig;F.nsRescan()end
 end
@@ -11287,12 +11307,17 @@ end
 function SP.applyProfile(player,data)
 if type(data)~="table"then return end
 if not SP.isMe(player)and not(typeof(player)=="Instance"and player==LP)then return end
-if T("SpLevelOn")then data.Level=O("SpLevel")end
-if T("SpCasualWinsOn")then data.CasualWins=O("SpCasualWins")end
-if T("SpRankedWinsOn")then data.RankedWins=O("SpRankedWins")end
-if T("SpCasualWPOn")then data.CasualWinPercent=(O("SpCasualWP")or 0)/100 end
-if T("SpRankedWPOn")then data.RankedWinPercent=(O("SpRankedWP")or 0)/100 end
-if T("SpEloOn")then data.RankedCurrentELO=O("SpElo")end
+local function nnum(v)
+ if type(v)=="number" then return v end
+ if type(v)=="string" then return tonumber(v) end
+ return nil
+end
+if T("SpLevelOn")then data.Level=nnum(O("SpLevel"))or data.Level end
+if T("SpCasualWinsOn")then data.CasualWins=nnum(O("SpCasualWins"))or data.CasualWins end
+if T("SpRankedWinsOn")then data.RankedWins=nnum(O("SpRankedWins"))or data.RankedWins end
+if T("SpCasualWPOn")then data.CasualWinPercent=(nnum(O("SpCasualWP"))or 0)/100 end
+if T("SpRankedWPOn")then data.RankedWinPercent=(nnum(O("SpRankedWP"))or 0)/100 end
+if T("SpEloOn")then data.RankedCurrentELO=nnum(O("SpElo"))or data.RankedCurrentELO end
 if T("SpFavOn")then
 local old=type(data.FavoriteWeapons)=="table"and data.FavoriteWeapons or{}
 local list={}
@@ -11488,17 +11513,17 @@ SP.refreshLb(lb.lc)
 end
 -- avatar ------------------------------------------------------------------
 function SP.resolve(s)
-s=tostring(s or""):gsub("%s","")
+s=tostring(s or""):gsub("^%s+",""):gsub("%s+$",""):gsub("%s","")
 if s==""then return nil end
 local c=SP.idCache[s]
 if c~=nil then return c or nil end
 local n=tonumber(s)
 if not n then
-local ok,id=pcall(Players.GetUserIdFromNameAsync,Players,s)
-n=ok and id or false
+local ok,id=pcall(function()return Players:GetUserIdFromNameAsync(s)end)
+n=(ok and type(id)=="number"and id)or false
 end
 SP.idCache[s]=n
-return n or nil
+return (type(n)=="number"and n)or nil
 end
 function SP.getDesc(uid)
 SP.descs=SP.descs or{}
@@ -11705,8 +11730,9 @@ local sz=w>200 and 420 or 150
 return "rbxthumb://type="..typ.."&id="..id.."&w="..sz.."&h="..sz
 end
 function SP.imgFix(o)
-local img=o.Image
-if img==""then return end
+if not o or not o.Parent then return end
+local okI,img=pcall(function()return o.Image end)
+if not okI or type(img)~="string"or img==""then return end
 local rec=SP.img[o]
 if rec and img==rec.spoofed then return end
 local l=img:lower()
@@ -11916,12 +11942,17 @@ local riv=SP.rivals
 local levelOn=riv and T("SpLevelOn")
 local streakOn=riv and T("SpStreakOn")
 local eloOn=riv and T("SpEloOn")
-SP.guardAttr("StatisticDuelsWinStreak",streakOn,O("SpStreak"))
-SP.guardAttr("Level",levelOn,O("SpLevel"))
-SP.guardAttr("DisplayELO",eloOn,O("SpElo"))
+local function nnum(v)
+ if type(v)=="number" then return v end
+ if type(v)=="string" then return tonumber(v) end
+ return nil
+end
+SP.guardAttr("StatisticDuelsWinStreak",streakOn,nnum(O("SpStreak")))
+SP.guardAttr("Level",levelOn,nnum(O("SpLevel")))
+SP.guardAttr("DisplayELO",eloOn,nnum(O("SpElo")))
 local cl=LP:FindFirstChild("CustomLeaderstats")
 local ce=cl and cl:FindFirstChild("Current ELO")
-if ce and ce:IsA("ValueBase")then SP.guardValue(ce,eloOn,O("SpElo"))end
+if ce and ce:IsA("ValueBase")then SP.guardValue(ce,eloOn,nnum(O("SpElo")))end
 for o,g in pairs(SP.vals)do
 if not o.Parent then g.conn:Disconnect();SP.vals[o]=nil end
 end
@@ -12061,6 +12092,7 @@ if U.skinUndo then local su=U.skinUndo;U.skinUndo=nil;U.skinLoaded=false;pcall(s
 if U.hyperSlideCeiling then pcall(function()U.hyperSlideCeiling:Destroy()end);U.hyperSlideCeiling=nil end
 U.hyperSlideMech=nil;U.hyperSlideLoading=false
 if U.airSlideFloor then pcall(function()U.airSlideFloor:Destroy()end);U.airSlideFloor=nil end
+if U.airSlideRay then pcall(function()U.airSlideRay:Destroy()end);U.airSlideRay=nil end
 U.airSlideMech=nil;U.airSlideLoading=false
 if U.mobileDock then pcall(function()U.mobileDock:Destroy()end);U.mobileDock=nil end
 for _,hl in pairs(chams)do pcall(function()hl:Destroy()end)end
