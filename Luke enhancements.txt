@@ -1405,6 +1405,642 @@ end rebuild()
 end)
 rebuild()
 end
+-- ===== matcha style menu =====
+-- same pages and controls as before, drawn with the matcha look. The old menu stays as a fallback if this one errors.
+local MXS={preset="Dark",accent=nil,scale=1,apply=nil}
+local MX_PRESETS={
+{"Dark",Color3.fromRGB(23,23,26),Color3.fromRGB(30,30,34),Color3.fromRGB(226,18,190),Color3.fromRGB(205,205,210)},
+{"Light",Color3.fromRGB(236,236,240),Color3.fromRGB(250,250,252),Color3.fromRGB(200,40,170),Color3.fromRGB(40,40,46)},
+{"Midnight",Color3.fromRGB(10,12,22),Color3.fromRGB(16,19,34),Color3.fromRGB(90,120,255),Color3.fromRGB(200,208,235)},
+{"Nord",Color3.fromRGB(46,52,64),Color3.fromRGB(59,66,82),Color3.fromRGB(136,192,208),Color3.fromRGB(216,222,233)},
+{"Mocha",Color3.fromRGB(30,24,22),Color3.fromRGB(42,34,31),Color3.fromRGB(210,150,110),Color3.fromRGB(225,210,195)},
+{"Catppuccin",Color3.fromRGB(30,30,46),Color3.fromRGB(40,41,60),Color3.fromRGB(203,166,247),Color3.fromRGB(205,214,244)},
+{"Tokyo Night",Color3.fromRGB(26,27,38),Color3.fromRGB(36,40,59),Color3.fromRGB(122,162,247),Color3.fromRGB(192,202,245)},
+{"Dracula",Color3.fromRGB(40,42,54),Color3.fromRGB(52,55,70),Color3.fromRGB(189,147,249),Color3.fromRGB(248,248,242)},
+{"Gruvbox",Color3.fromRGB(40,40,40),Color3.fromRGB(50,48,47),Color3.fromRGB(250,189,47),Color3.fromRGB(235,219,178)},
+{"Rose Pine",Color3.fromRGB(25,23,36),Color3.fromRGB(31,29,46),Color3.fromRGB(235,111,146),Color3.fromRGB(224,222,244)},
+{"Solarized",Color3.fromRGB(0,43,54),Color3.fromRGB(7,54,66),Color3.fromRGB(38,139,210),Color3.fromRGB(147,161,161)},
+{"One Dark",Color3.fromRGB(40,44,52),Color3.fromRGB(33,37,43),Color3.fromRGB(97,175,239),Color3.fromRGB(171,178,191)},
+}
+local MX_PRESET_NAMES={}
+for i,p in ipairs(MX_PRESETS)do MX_PRESET_NAMES[i]=p[1]end
+register("Matcha/Preset",function()return MXS.preset end,function(v)
+if type(v)=="string"then
+MXS.preset=v
+MXS.accent=nil
+if MXS.apply then MXS.apply()end
+end
+end)
+register("Matcha/Accent",function()return MXS.accent and MXS.accent:ToHex()or nil end,function(v)
+if type(v)~="string"then return end
+local ok,col=pcall(Color3.fromHex,v)
+if ok then
+MXS.accent=col
+if MXS.apply then MXS.apply()end
+end
+end)
+register("Matcha/Scale",function()return MXS.scale end,function(v)
+v=tonumber(v)
+if v then
+MXS.scale=math.clamp(v,0.5,1.5)
+if MXS.apply then MXS.apply()end
+end
+end)
+local MX={gui=nil}
+
+local function buildMatcha()
+local FONT,FONT_BOLD=Enum.Font.GothamMedium,Enum.Font.GothamBold
+local W,H=480,600
+local Theme,listeners={},{}
+local function derive(bg,panel,accent,text)
+Theme.Bg,Theme.Panel,Theme.Accent,Theme.Text=bg,panel,accent,text
+Theme.Header=bg:Lerp(Color3.new(0,0,0),0.25)
+Theme.Field=panel:Lerp(text,0.08)
+Theme.Control=panel:Lerp(text,0.22)
+Theme.Stroke=panel:Lerp(text,0.1)
+Theme.Dim=text:Lerp(panel,0.45)
+end
+local function loadPreset()
+local p=MX_PRESETS[1]
+for _,pr in ipairs(MX_PRESETS)do if pr[1]==MXS.preset then p=pr end end
+derive(p[2],p[3],MXS.accent or p[4],p[5])
+end
+local function bindTheme(fn)listeners[#listeners+1]=fn;pcall(fn)end
+local function themed(inst,prop,key)bindTheme(function()inst[prop]=Theme[key]end)end
+loadPreset()
+
+local conns={}
+local function track(c)conns[#conns+1]=c;connections[#connections+1]=c;return c end
+local function mk(class,props,children)
+local inst=Instance.new(class)
+local parent
+for k,v in pairs(props or{})do if k=="Parent"then parent=v else inst[k]=v end end
+for _,c in ipairs(children or{})do c.Parent=inst end
+inst.Parent=parent
+return inst
+end
+local function mxCorner(r)return mk("UICorner",{CornerRadius=UDim.new(0,r)})end
+local function mxStroke(key)
+local s=mk("UIStroke",{Thickness=1,ApplyStrokeMode=Enum.ApplyStrokeMode.Border})
+themed(s,"Color",key or"Stroke")
+return s
+end
+local function mxPad(l,t,r,b)
+return mk("UIPadding",{PaddingLeft=UDim.new(0,l),PaddingTop=UDim.new(0,t),PaddingRight=UDim.new(0,r),PaddingBottom=UDim.new(0,b)})
+end
+local function mxLabel(props,key)
+local base={BackgroundTransparency=1,Font=FONT,TextSize=11,TextXAlignment=Enum.TextXAlignment.Left,Text=""}
+for k,v in pairs(props)do base[k]=v end
+local l=mk("TextLabel",base)
+themed(l,"TextColor3",key or"Text")
+return l
+end
+local function inside(g,p)
+local a,s=g.AbsolutePosition,g.AbsoluteSize
+return p.X>=a.X and p.X<=a.X+s.X and p.Y>=a.Y and p.Y<=a.Y+s.Y
+end
+local function relPos(g,pos)
+local a,s=g.AbsolutePosition,g.AbsoluteSize
+return math.clamp((pos.X-a.X)/math.max(s.X,1),0,1),math.clamp((pos.Y-a.Y)/math.max(s.Y,1),0,1)
+end
+local function pressed(input)
+return input.UserInputType==Enum.UserInputType.MouseButton1 or input.UserInputType==Enum.UserInputType.Touch
+end
+local function bindDrag(g,onMove)
+local dragging=false
+g.InputBegan:Connect(function(input)
+if pressed(input)then dragging=true;onMove(input.Position)end
+end)
+track(UserInputService.InputChanged:Connect(function(input)
+if dragging and(input.UserInputType==Enum.UserInputType.MouseMovement or input.UserInputType==Enum.UserInputType.Touch)then onMove(input.Position)end
+end))
+track(UserInputService.InputEnded:Connect(function(input)
+if pressed(input)then dragging=false end
+end))
+end
+
+local gui2=newScreenGui("LukeMatcha",100)
+gui2.ZIndexBehavior=Enum.ZIndexBehavior.Sibling
+MX.gui=gui2
+local vp=gui2.AbsoluteSize
+if vp.X>0 and vp.Y>0 then
+MXS.scale=math.min(MXS.scale,(vp.Y-16)/H,(vp.X-16)/W)
+MXS.scale=math.max(MXS.scale,0.5)
+end
+local root=mk("Frame",{
+Name="MainMenu",Size=UDim2.fromOffset(W,H),BorderSizePixel=0,ClipsDescendants=true,Parent=gui2,
+},{mxCorner(9),mxStroke("Stroke")})
+themed(root,"BackgroundColor3","Bg")
+local rootScale=mk("UIScale",{Scale=MXS.scale},root)
+root.Position=UDim2.fromOffset(math.max(4,math.floor((vp.X-W*MXS.scale)/2)),math.max(4,math.floor((vp.Y-H*MXS.scale)/2)))
+
+local overlay=mk("Frame",{Name="Overlay",BackgroundTransparency=1,Size=UDim2.fromScale(1,1),ZIndex=50,Parent=gui2})
+local popupScales={}
+local function popupScale(frame)
+local s=mk("UIScale",{Scale=MXS.scale},frame)
+popupScales[#popupScales+1]=s
+return s
+end
+
+local activePopup
+local function closePopup()
+if activePopup then
+activePopup.frame.Visible=false
+activePopup=nil
+end
+end
+local function openPopup(frame,owner,x,y)
+closePopup()
+frame.Position=UDim2.fromOffset(x,y)
+frame.Visible=true
+activePopup={frame=frame,owner=owner}
+end
+track(UserInputService.InputBegan:Connect(function(input)
+if activePopup and pressed(input)then
+local p=input.Position
+if not inside(activePopup.frame,p)and not inside(activePopup.owner,p)then closePopup()end
+end
+end))
+
+-- dropdown list
+local dropFrame=mk("ScrollingFrame",{
+Visible=false,BorderSizePixel=0,ScrollBarThickness=0,ZIndex=51,CanvasSize=UDim2.new(),
+AutomaticCanvasSize=Enum.AutomaticSize.Y,Parent=overlay,
+},{mxCorner(6),mxStroke("Stroke"),mxPad(3,3,3,3),mk("UIListLayout",{SortOrder=Enum.SortOrder.LayoutOrder})})
+themed(dropFrame,"BackgroundColor3","Panel")
+popupScale(dropFrame)
+local function openDropdown(button,options,isOn,multi,onPick)
+for _,c in ipairs(dropFrame:GetChildren())do if c:IsA("TextButton")then c:Destroy()end end
+for i,opt in ipairs(options)do
+local name=tostring(opt)
+local b=mk("TextButton",{Text="",AutoButtonColor=false,BackgroundTransparency=1,BorderSizePixel=0,Size=UDim2.new(1,0,0,20),LayoutOrder=i,ZIndex=52,Parent=dropFrame},{mxCorner(4)})
+local txt=mk("TextLabel",{Text=name,Font=FONT,TextSize=11,BackgroundTransparency=1,ZIndex=53,TextXAlignment=Enum.TextXAlignment.Left,Position=UDim2.fromOffset(8,0),Size=UDim2.new(1,-8,1,0),TextTruncate=Enum.TextTruncate.AtEnd,Parent=b})
+local function paint()txt.TextColor3=isOn(opt)and Theme.Accent or Theme.Text end
+paint()
+b.MouseEnter:Connect(function()b.BackgroundTransparency=0;b.BackgroundColor3=Theme.Field end)
+b.MouseLeave:Connect(function()b.BackgroundTransparency=1 end)
+b.MouseButton1Click:Connect(function()
+if not multi then closePopup()end
+onPick(opt)
+paint()
+end)
+end
+local sc=MXS.scale
+dropFrame.Size=UDim2.fromOffset(button.AbsoluteSize.X/sc,math.min(#options*20+6,232))
+openPopup(dropFrame,button,button.AbsolutePosition.X,button.AbsolutePosition.Y+button.AbsoluteSize.Y+3)
+end
+
+-- color picker
+local picker=mk("Frame",{Visible=false,Size=UDim2.fromOffset(160,158),BorderSizePixel=0,ZIndex=51,Parent=overlay},{mxCorner(7),mxStroke("Stroke")})
+themed(picker,"BackgroundColor3","Panel")
+popupScale(picker)
+local sv=mk("Frame",{Position=UDim2.fromOffset(8,8),Size=UDim2.fromOffset(144,100),BorderSizePixel=0,ZIndex=52,ClipsDescendants=true,Parent=picker},{mxCorner(4)})
+mk("Frame",{Size=UDim2.fromScale(1,1),BackgroundColor3=Color3.new(1,1,1),BorderSizePixel=0,ZIndex=53,Parent=sv},{mk("UIGradient",{Transparency=NumberSequence.new(0,1)})})
+mk("Frame",{Size=UDim2.fromScale(1,1),BackgroundColor3=Color3.new(0,0,0),BorderSizePixel=0,ZIndex=54,Parent=sv},{mk("UIGradient",{Rotation=90,Transparency=NumberSequence.new(1,0)})})
+local svKnob=mk("Frame",{Size=UDim2.fromOffset(8,8),AnchorPoint=Vector2.new(0.5,0.5),BackgroundTransparency=1,ZIndex=56,Parent=sv},{mxCorner(4),mk("UIStroke",{Color=Color3.new(1,1,1),Thickness=1.5})})
+local hueKeys={}
+for i=0,6 do hueKeys[#hueKeys+1]=ColorSequenceKeypoint.new(i/6,Color3.fromHSV(math.min(i/6,1),1,1))end
+local hueBar=mk("Frame",{Position=UDim2.fromOffset(8,116),Size=UDim2.fromOffset(144,10),BorderSizePixel=0,BackgroundColor3=Color3.new(1,1,1),ZIndex=52,Parent=picker},{mxCorner(5),mk("UIGradient",{Color=ColorSequence.new(hueKeys)})})
+local hueKnob=mk("Frame",{Size=UDim2.fromOffset(4,14),AnchorPoint=Vector2.new(0.5,0.5),Position=UDim2.fromScale(0,0.5),BackgroundColor3=Color3.new(1,1,1),BorderSizePixel=0,ZIndex=53,Parent=hueBar},{mxCorner(2)})
+local alphaBar=mk("Frame",{Position=UDim2.fromOffset(8,134),Size=UDim2.fromOffset(144,10),BorderSizePixel=0,BackgroundColor3=Color3.new(1,1,1),ZIndex=52,Visible=false,Parent=picker},{mxCorner(5),mk("UIGradient",{Color=ColorSequence.new(Color3.new(0.1,0.1,0.1),Color3.new(1,1,1))})})
+local alphaKnob=mk("Frame",{Size=UDim2.fromOffset(4,14),AnchorPoint=Vector2.new(0.5,0.5),Position=UDim2.fromScale(1,0.5),BackgroundColor3=Color3.fromRGB(230,230,230),BorderSizePixel=0,ZIndex=53,Parent=alphaBar},{mxCorner(2)})
+local hexLabel=mxLabel({Position=UDim2.fromOffset(8,134),Size=UDim2.new(1,-16,0,16),TextSize=10,TextXAlignment=Enum.TextXAlignment.Center,ZIndex=52,Parent=picker},"Dim")
+local pH,pS,pV,pA=0,1,1,1
+local pCb,pHasAlpha
+local function pickerRefresh(fire2)
+sv.BackgroundColor3=Color3.fromHSV(pH,1,1)
+svKnob.Position=UDim2.fromScale(pS,1-pV)
+hueKnob.Position=UDim2.fromScale(pH,0.5)
+alphaKnob.Position=UDim2.fromScale(pA,0.5)
+local col=Color3.fromHSV(pH,pS,pV)
+hexLabel.Text="#"..col:ToHex():upper()
+if fire2 and pCb then pCb(col,pA)end
+end
+bindDrag(sv,function(pos)local rx,ry=relPos(sv,pos);pS,pV=rx,1-ry;pickerRefresh(true)end)
+bindDrag(hueBar,function(pos)local rx=relPos(hueBar,pos);pH=math.min(rx,0.999);pickerRefresh(true)end)
+bindDrag(alphaBar,function(pos)local rx=relPos(alphaBar,pos);pA=rx;pickerRefresh(true)end)
+local function openPicker(owner,color,alpha,cb)
+pH,pS,pV=color:ToHSV()
+pHasAlpha=alpha~=nil
+pA=alpha or 1
+pCb=cb
+alphaBar.Visible=pHasAlpha
+hexLabel.Position=UDim2.fromOffset(8,pHasAlpha and 150 or 134)
+picker.Size=UDim2.fromOffset(160,pHasAlpha and 172 or 158)
+pickerRefresh(false)
+local sc=MXS.scale
+local x=math.min(owner.AbsolutePosition.X-120*sc,gui2.AbsoluteSize.X-168*sc)
+openPopup(picker,owner,math.max(x,4),owner.AbsolutePosition.Y+owner.AbsoluteSize.Y+4)
+end
+
+-- containers and rows
+local Container={}
+Container.__index=Container
+local function newContainer(frame,padding)
+mk("UIListLayout",{Padding=UDim.new(0,padding or 3),SortOrder=Enum.SortOrder.LayoutOrder,Parent=frame})
+return setmetatable({Frame=frame,n=0},Container)
+end
+function Container:Row(h)
+self.n+=1
+return mk("Frame",{BackgroundTransparency=1,Size=UDim2.new(1,0,0,h),LayoutOrder=self.n,Parent=self.Frame})
+end
+function Container:Section(title)
+self.n+=1
+local card=mk("Frame",{Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,BorderSizePixel=0,LayoutOrder=self.n,Parent=self.Frame},{mxCorner(8),mxStroke("Stroke"),mxPad(10,9,10,10)})
+themed(card,"BackgroundColor3","Panel")
+local body=mk("Frame",{BackgroundTransparency=1,Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,Parent=card})
+local c=newContainer(body,3)
+if title and title~=""then
+mxLabel({Text=tostring(title),Font=FONT_BOLD,TextSize=11,Size=UDim2.new(1,0,1,0),Parent=c:Row(16)})
+local div=mk("Frame",{Size=UDim2.new(1,0,1,0),BorderSizePixel=0,Parent=c:Row(1)})
+themed(div,"BackgroundColor3","Stroke")
+c:Row(2)
+end
+return c
+end
+
+local function chipOrder(row)
+local strip=row:FindFirstChild("Accessories")
+if not strip then
+strip=mk("Frame",{Name="Accessories",BackgroundTransparency=1,AnchorPoint=Vector2.new(1,0.5),Position=UDim2.new(1,0,0.5,0),Size=UDim2.fromOffset(0,16),AutomaticSize=Enum.AutomaticSize.X,Parent=row},{
+mk("UIListLayout",{FillDirection=Enum.FillDirection.Horizontal,HorizontalAlignment=Enum.HorizontalAlignment.Right,VerticalAlignment=Enum.VerticalAlignment.Center,Padding=UDim.new(0,5),SortOrder=Enum.SortOrder.LayoutOrder}),
+})
+end
+return strip
+end
+local accN=0
+local function addSwatch(row,c)
+accN+=1
+local btn=mk("TextButton",{Text="",AutoButtonColor=false,Size=UDim2.fromOffset(14,14),BorderSizePixel=0,BackgroundColor3=c.Value,LayoutOrder=accN,Parent=chipOrder(row)},{mxCorner(4)})
+c._view=function(v)btn.BackgroundColor3=v end
+btn.MouseButton1Click:Connect(function()
+if activePopup and activePopup.owner==btn then closePopup()return end
+openPicker(btn,c.Value,c.Transparency~=nil and(1-c.Transparency)or nil,function(col,a)
+if c.Transparency~=nil then c.Transparency=1-a end
+c:SetValue(col)
+end)
+end)
+end
+local function chipText(bind,active)
+if active then return"..."end
+local b=keyOf(bind)or(bind.Value~="None"and bindFromName(bind.Value))or nil
+local s=b and bindDisplay(b):lower()or"none"
+if not bind.IsMenu then s=s.." ["..(MODE_SHORT[bind.Mode]or"?").."]"end
+return s
+end
+local function addKey(row,bind)
+accN+=1
+local chip=mk("TextButton",{Text="",AutoButtonColor=false,AutomaticSize=Enum.AutomaticSize.X,Size=UDim2.fromOffset(0,16),Font=FONT,TextSize=10,BorderSizePixel=0,LayoutOrder=accN,Parent=chipOrder(row)},{mxCorner(8),mxStroke("Stroke"),mxPad(8,0,8,0)})
+themed(chip,"BackgroundColor3","Field")
+themed(chip,"TextColor3","Dim")
+local function refresh(active)chip.Text=chipText(bind,active)end
+bind._view=function()refresh(false)end
+refresh(false)
+chip.MouseButton1Click:Connect(function()
+startListening(function(active)refresh(active)end,function(kc)
+bind:SetValue({kc and kc.Name or"None"})
+end,not bind.IsMenu)
+end)
+chip.MouseButton2Click:Connect(function()
+if bind.IsMenu then return end
+bind:SetValue({bind.Value,NEXT_MODE[bind.Mode]or"Hold"})
+end)
+end
+local function accessories(row,o)
+if o._colors then for _,c in ipairs(o._colors)do addSwatch(row,c)end end
+if o._bind then addKey(row,o._bind)end
+end
+local function accWidth(o)
+local w=0
+if o._colors then w+=#o._colors*19 end
+if o._bind then w+=78 end
+return w
+end
+
+local MB={}
+function MB.Toggle(c,spec)
+local t=spec.Obj
+local row=c:Row(18)
+local box=mk("Frame",{Size=UDim2.fromOffset(12,12),Position=UDim2.new(0,0,0.5,-6),BorderSizePixel=0,Parent=row},{mxCorner(4)})
+mxLabel({Text=t.Text or"",Position=UDim2.fromOffset(21,0),Size=UDim2.new(1,-21-accWidth(t),1,0),TextTruncate=Enum.TextTruncate.AtEnd,Parent=row})
+local function paint()box.BackgroundColor3=t.Value and Theme.Accent or Theme.Control end
+bindTheme(paint)
+t._view=function()paint()end
+local hit=mk("TextButton",{Text="",BackgroundTransparency=1,Size=UDim2.new(1,-accWidth(t),1,0),Parent=row})
+hit.MouseButton1Click:Connect(function()t:SetValue(not t.Value)end)
+accessories(row,t)
+end
+function MB.Label(c,spec)
+local o=spec.Obj
+local hasAcc=accWidth(o)
+local function height()
+if not o.Wrap then return 16 end
+local b=TextService:GetTextSize(o.Text,11,FONT,Vector2.new(190-hasAcc,1000))
+return math.max(16,math.ceil(b.Y)+4)
+end
+local row=c:Row(height())
+local lbl=mxLabel({Text=o.Text,Size=UDim2.new(1,-hasAcc,1,0),TextWrapped=o.Wrap==true,TextTruncate=o.Wrap and Enum.TextTruncate.None or Enum.TextTruncate.AtEnd,Parent=row},o.Wrap and"Dim"or"Text")
+o._view=function()
+lbl.Text=o.Text
+row.Size=UDim2.new(1,0,0,height())
+end
+accessories(row,o)
+end
+function MB.Divider(c)
+local row=c:Row(5)
+local d=mk("Frame",{Position=UDim2.fromOffset(0,2),Size=UDim2.new(1,0,0,1),BorderSizePixel=0,Parent=row})
+themed(d,"BackgroundColor3","Stroke")
+end
+function MB.Blank(c,spec)c:Row(spec.Height or 6)end
+function MB.Slider(c,spec)
+local s=spec.Obj
+local row=c:Row(30)
+local sfx=tostring(s.Suffix or""):gsub("^%s+",""):gsub("%s+$","")
+mxLabel({Text=s.Text or"",Size=UDim2.new(1,-70,0,14),TextTruncate=Enum.TextTruncate.AtEnd,Parent=row})
+local valueLbl=mxLabel({Size=UDim2.new(1,0,0,14),TextXAlignment=Enum.TextXAlignment.Right,Parent=row})
+local trackF=mk("Frame",{Position=UDim2.fromOffset(0,20),Size=UDim2.new(1,0,0,5),BorderSizePixel=0,Parent=row},{mxCorner(3)})
+themed(trackF,"BackgroundColor3","Field")
+local fill=mk("Frame",{Size=UDim2.fromScale(0,1),BorderSizePixel=0,Parent=trackF},{mxCorner(3)})
+themed(fill,"BackgroundColor3","Accent")
+s._view=function(v)
+v=v or s.Value
+local a=(v-s.Min)/(s.Max-s.Min)
+fill.Size=UDim2.fromScale(math.clamp(a,0,1),1)
+valueLbl.Text=string.format("%."..tostring(s.Rounding or 0).."f",v)..(sfx~=""and(" "..sfx)or"")
+end
+s._view(s.Value)
+local hit=mk("TextButton",{Text="",BackgroundTransparency=1,Position=UDim2.fromOffset(0,14),Size=UDim2.new(1,0,0,16),Parent=row})
+bindDrag(hit,function(pos)
+local rx=relPos(trackF,pos)
+s:SetValue(s.Min+(s.Max-s.Min)*rx)
+end)
+end
+function MB.Dropdown(c,spec)
+local d=spec.Obj
+local row=c:Row(42)
+mxLabel({Text=d.Text or"",Font=FONT_BOLD,TextSize=10,Size=UDim2.new(1,0,0,14),TextTruncate=Enum.TextTruncate.AtEnd,Parent=row},"Dim")
+local btn=mk("TextButton",{Text="",AutoButtonColor=false,Position=UDim2.fromOffset(0,17),Size=UDim2.new(1,0,0,23),BorderSizePixel=0,Parent=row},{mxCorner(6),mxStroke("Stroke")})
+themed(btn,"BackgroundColor3","Field")
+local valueLbl=mxLabel({Text="",Position=UDim2.fromOffset(9,0),Size=UDim2.new(1,-26,1,0),TextTruncate=Enum.TextTruncate.AtEnd,Parent=btn})
+mxLabel({Text="v",TextXAlignment=Enum.TextXAlignment.Right,Size=UDim2.new(1,-8,1,0),Parent=btn},"Dim")
+d._view=function()valueLbl.Text=dropdownText(d)end
+d._view()
+btn.MouseButton1Click:Connect(function()
+if activePopup and activePopup.owner==btn then closePopup()return end
+local function isOn(opt)
+if d.Multi then return d.Value[opt]==true end
+return d.Value==opt
+end
+openDropdown(btn,d.Values,isOn,d.Multi,function(opt)
+if d.Multi then
+local copy={}
+for k,v in pairs(d.Value)do copy[k]=v end
+copy[opt]=not copy[opt]or nil
+d:SetValue(copy)
+else
+d:SetValue(opt)
+end
+end)
+end)
+end
+function MB.Button(c,spec)
+local b=mk("TextButton",{Text=spec.Text,AutoButtonColor=false,Size=UDim2.new(1,0,0,23),Font=FONT,TextSize=11,BorderSizePixel=0,Parent=c:Row(23)},{mxCorner(6),mxStroke("Stroke")})
+themed(b,"BackgroundColor3","Field")
+themed(b,"TextColor3","Text")
+b.MouseButton1Click:Connect(function()safe(spec.Func)end)
+end
+function MB.Input(c,spec)
+local o=spec.Obj
+local row=c:Row(42)
+mxLabel({Text=o.Text or"",Font=FONT_BOLD,TextSize=10,Size=UDim2.new(1,0,0,14),TextTruncate=Enum.TextTruncate.AtEnd,Parent=row},"Dim")
+local box=mk("TextBox",{Text=tostring(o.Value),PlaceholderText=o.Placeholder or"",ClearTextOnFocus=false,Position=UDim2.fromOffset(0,17),Size=UDim2.new(1,0,0,23),Font=FONT,TextSize=11,TextXAlignment=Enum.TextXAlignment.Left,BorderSizePixel=0,Parent=row},{mxCorner(6),mxStroke("Stroke"),mxPad(9,0,9,0)})
+themed(box,"BackgroundColor3","Header")
+themed(box,"TextColor3","Text")
+themed(box,"PlaceholderColor3","Dim")
+o._view=function()
+if o.Numeric then
+if tonumber(box.Text)~=o.Value then box.Text=tostring(o.Value)end
+elseif box.Text~=o.Value then box.Text=o.Value end
+end
+box:GetPropertyChangedSignal("Text"):Connect(function()
+if o.Numeric then
+local n=tonumber(box.Text)
+if n and n==n and n~=o.Value then o.Value=n;fire(o,n)end
+elseif o.Value~=box.Text then
+o.Value=box.Text
+fire(o,o.Value)
+end
+end)
+end
+
+-- header, tabs, pages, footer
+local header=mk("Frame",{Size=UDim2.new(1,0,0,32),BorderSizePixel=0,Parent=root})
+themed(header,"BackgroundColor3","Header")
+local brandRow=mk("Frame",{BackgroundTransparency=1,Position=UDim2.fromOffset(12,0),Size=UDim2.new(0.7,0,1,0),Parent=header},{
+mk("UIListLayout",{FillDirection=Enum.FillDirection.Horizontal,VerticalAlignment=Enum.VerticalAlignment.Center,Padding=UDim.new(0,10),SortOrder=Enum.SortOrder.LayoutOrder}),
+})
+mxLabel({Text=TITLE,Font=FONT_BOLD,TextSize=11,AutomaticSize=Enum.AutomaticSize.X,Size=UDim2.fromOffset(0,16),LayoutOrder=1,Parent=brandRow})
+local pill=mk("Frame",{AutomaticSize=Enum.AutomaticSize.X,Size=UDim2.fromOffset(0,18),BorderSizePixel=0,LayoutOrder=2,Parent=brandRow},{mxCorner(5),mxPad(8,0,8,0)})
+bindTheme(function()pill.BackgroundColor3=Theme.Accent:Lerp(Theme.Header,0.82)end)
+mxLabel({Text="dev",Font=FONT_BOLD,TextSize=11,AutomaticSize=Enum.AutomaticSize.X,Size=UDim2.fromOffset(0,18),Parent=pill},"Accent")
+mxLabel({Text=Players.LocalPlayer.Name,Font=FONT_BOLD,TextXAlignment=Enum.TextXAlignment.Right,AnchorPoint=Vector2.new(1,0.5),Position=UDim2.new(1,-12,0.5,0),Size=UDim2.fromOffset(110,16),TextTruncate=Enum.TextTruncate.AtEnd,Parent=header})
+do
+local dragging,dragStart,startPos
+header.InputBegan:Connect(function(input)
+if pressed(input)then dragging,dragStart,startPos=true,input.Position,root.Position end
+end)
+track(UserInputService.InputChanged:Connect(function(input)
+if dragging and(input.UserInputType==Enum.UserInputType.MouseMovement or input.UserInputType==Enum.UserInputType.Touch)then
+local d=input.Position-dragStart
+root.Position=UDim2.new(startPos.X.Scale,startPos.X.Offset+d.X,startPos.Y.Scale,startPos.Y.Offset+d.Y)
+end
+end))
+track(UserInputService.InputEnded:Connect(function(input)if pressed(input)then dragging=false end end))
+end
+
+local tabBar=mk("ScrollingFrame",{
+BackgroundTransparency=1,BorderSizePixel=0,ScrollBarThickness=0,Position=UDim2.fromOffset(10,36),Size=UDim2.new(1,-20,0,26),
+CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.X,ScrollingDirection=Enum.ScrollingDirection.X,Parent=root,
+},{mk("UIListLayout",{FillDirection=Enum.FillDirection.Horizontal,VerticalAlignment=Enum.VerticalAlignment.Center,Padding=UDim.new(0,2),SortOrder=Enum.SortOrder.LayoutOrder})})
+local pagesHost=mk("Frame",{BackgroundTransparency=1,Position=UDim2.fromOffset(9,70),Size=UDim2.new(1,-18,1,-70-28),Parent=root})
+local footer=mk("Frame",{AnchorPoint=Vector2.new(0,1),Position=UDim2.fromScale(0,1),Size=UDim2.new(1,0,0,22),BorderSizePixel=0,Parent=root})
+themed(footer,"BackgroundColor3","Header")
+local online=mxLabel({Text="",TextSize=9,Position=UDim2.fromOffset(14,0),Size=UDim2.new(0.33,0,1,0),Parent=footer},"Dim")
+local function refreshOnline()online.Text=#Players:GetPlayers().." online"end
+refreshOnline()
+track(Players.PlayerAdded:Connect(refreshOnline))
+track(Players.PlayerRemoving:Connect(function()task.defer(refreshOnline)end))
+mxLabel({Text=TITLE,TextSize=9,TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.fromScale(0.33,0),Size=UDim2.fromScale(0.34,1),Parent=footer},"Dim")
+local footR=mxLabel({Text="",TextSize=9,RichText=true,TextXAlignment=Enum.TextXAlignment.Right,Position=UDim2.new(0.67,0,0,0),Size=UDim2.new(0.33,-14,1,0),Parent=footer},"Dim")
+bindTheme(function()
+footR.Text=string.format('Build: <font color="#%s">%s</font>',Theme.Accent:ToHex(),os.date("%b %d %Y"))
+end)
+
+local pages,tabButtons,tabOrder,currentTab={},{},{},nil
+local function paintTabs()
+for name,b in pairs(tabButtons)do
+local on=name==currentTab
+b.BackgroundTransparency=on and 0 or 1
+b.BackgroundColor3=Theme.Accent:Lerp(Theme.Bg,0.85)
+b.TextColor3=on and Theme.Accent or Theme.Text
+pages[name].Visible=on
+end
+end
+local function makePage(name)
+local frame=mk("Frame",{Name=name,BackgroundTransparency=1,Size=UDim2.fromScale(1,1),Visible=false,Parent=pagesHost})
+local function column(xScale,xOff)
+local sf=mk("ScrollingFrame",{
+BackgroundTransparency=1,BorderSizePixel=0,ScrollBarThickness=0,CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y,
+ScrollingDirection=Enum.ScrollingDirection.Y,Position=UDim2.new(xScale,xOff,0,0),Size=UDim2.new(0.5,-4,1,0),Parent=frame,
+})
+return newContainer(sf,8)
+end
+pages[name]=frame
+return column(0,0),column(0.5,4)
+end
+local function addTab(name)
+tabOrder[#tabOrder+1]=name
+local b=mk("TextButton",{Text=name,AutoButtonColor=false,AutomaticSize=Enum.AutomaticSize.X,Size=UDim2.fromOffset(0,24),Font=FONT,TextSize=10,BorderSizePixel=0,LayoutOrder=#tabOrder,Parent=tabBar},{mxCorner(12),mxPad(8,0,8,0)})
+tabButtons[name]=b
+b.MouseButton1Click:Connect(function()
+currentTab=name
+closePopup()
+paintTabs()
+end)
+return makePage(name)
+end
+
+for _,spec in ipairs(menuPages)do
+local left,right=addTab(spec.Name)
+for side,list in pairs({[left]=spec.Left,[right]=spec.Right})do
+for _,g in ipairs(list)do
+local sec=side:Section(g.Title)
+for _,rowSpec in ipairs(g.Rows)do
+local fn=MB[rowSpec.Kind]
+if fn then pcall(fn,sec,rowSpec)end
+end
+end
+end
+end
+
+-- extra page: configs, theme and menu size
+do
+local left,right=addTab("Configs")
+local cfgSec=left:Section("Config")
+local status=mxLabel({Text="",Size=UDim2.new(1,0,1,0),TextWrapped=true},"Dim")
+local selected
+local nameBox=mk("TextBox",{Text="",PlaceholderText="config name",ClearTextOnFocus=false,Size=UDim2.new(1,0,0,23),Font=FONT,TextSize=11,TextXAlignment=Enum.TextXAlignment.Left,BorderSizePixel=0,Parent=cfgSec:Row(23)},{mxCorner(6),mxStroke("Stroke"),mxPad(9,0,9,0)})
+themed(nameBox,"BackgroundColor3","Header")
+themed(nameBox,"TextColor3","Text")
+themed(nameBox,"PlaceholderColor3","Dim")
+local pickRow=cfgSec:Row(23)
+local pickBtn=mk("TextButton",{Text="",AutoButtonColor=false,Size=UDim2.fromScale(1,1),BorderSizePixel=0,Parent=pickRow},{mxCorner(6),mxStroke("Stroke")})
+themed(pickBtn,"BackgroundColor3","Field")
+local pickLbl=mxLabel({Text="select config",Position=UDim2.fromOffset(9,0),Size=UDim2.new(1,-26,1,0),TextTruncate=Enum.TextTruncate.AtEnd,Parent=pickBtn})
+mxLabel({Text="v",TextXAlignment=Enum.TextXAlignment.Right,Size=UDim2.new(1,-8,1,0),Parent=pickBtn},"Dim")
+local function setStatus(t)status.Text=t end
+local function refreshPick()
+pickLbl.Text=selected or"select config"
+end
+pickBtn.MouseButton1Click:Connect(function()
+if activePopup and activePopup.owner==pickBtn then closePopup()return end
+local list=listConfigs()
+if#list==0 then setStatus("no configs yet, save one first")return end
+openDropdown(pickBtn,list,function(o)return o==selected end,false,function(o)
+selected=o
+nameBox.Text=(o:gsub("%.json$",""))
+refreshPick()
+end)
+end)
+local function targetName()
+return cleanName(nameBox.Text)or selected
+end
+local function btnRow(defs)
+local row=cfgSec:Row(23)
+local n=#defs
+for i,d in ipairs(defs)do
+local b=mk("TextButton",{Text=d[1],AutoButtonColor=false,Font=FONT,TextSize=11,BorderSizePixel=0,Position=UDim2.new((i-1)/n,(i-1)*3,0,0),Size=UDim2.new(1/n,-3,1,0),Parent=row},{mxCorner(6),mxStroke("Stroke")})
+themed(b,"BackgroundColor3","Field")
+themed(b,"TextColor3","Text")
+b.MouseButton1Click:Connect(d[2])
+end
+end
+btnRow({
+{"Save",function()
+local n=targetName()
+if not n then setStatus("type a name first")return end
+if writeConfig(n)then selected=n;refreshPick();setStatus("saved "..n)else setStatus("could not save "..n)end
+end},
+{"Load",function()
+local n=targetName()
+if not n then setStatus("pick or type a config")return end
+if readConfig(n)then selected=n;refreshPick();setStatus("loaded "..n)else setStatus("could not load "..n)end
+end},
+{"Delete",function()
+local n=targetName()
+if not n then return end
+if deleteConfig(n)then if selected==n then selected=nil;refreshPick()end;setStatus("deleted "..n)else setStatus("could not delete "..n)end
+end},
+})
+btnRow({
+{"Set autoload",function()
+local n=targetName()
+if not n then setStatus("pick or type a config")return end
+setAutoload(n)
+setStatus("autoload: "..n)
+end},
+{"Clear autoload",function()setAutoload(nil)setStatus("autoload cleared")end},
+{"Folder",function()setStatus(openConfigFolder())end},
+})
+mxLabel({Text=(getAutoload()and("autoload: "..getAutoload())or"autoload: none"),Size=UDim2.new(1,0,1,0),TextSize=10,Parent=cfgSec:Row(14)},"Dim")
+status.Parent=cfgSec:Row(28)
+
+local themeSec=right:Section("Theme")
+local presetObj={Text="Preset",Values=MX_PRESET_NAMES,Multi=false,Value=MXS.preset}
+function presetObj:SetValue(v)
+self.Value=v
+MXS.preset=v
+MXS.accent=nil
+MXS.apply()
+if self._view then self._view()end
+end
+MB.Dropdown(themeSec,{Obj=presetObj})
+local accRow=themeSec:Row(20)
+mxLabel({Text="Accent Color",Size=UDim2.new(1,-30,1,0),Parent=accRow})
+local accBtn=mk("TextButton",{Text="",AutoButtonColor=false,Size=UDim2.fromOffset(14,14),AnchorPoint=Vector2.new(1,0.5),Position=UDim2.new(1,0,0.5,0),BorderSizePixel=0,BackgroundColor3=Theme.Accent,Parent=accRow},{mxCorner(4)})
+accBtn.MouseButton1Click:Connect(function()
+if activePopup and activePopup.owner==accBtn then closePopup()return end
+openPicker(accBtn,Theme.Accent,nil,function(col)
+MXS.accent=col
+MXS.apply()
+end)
+end)
+bindTheme(function()accBtn.BackgroundColor3=Theme.Accent end)
+local scaleObj={Text="Menu size",Min=50,Max=150,Rounding=0,Suffix="%",Value=math.floor(MXS.scale*100+0.5)}
+function scaleObj:SetValue(v)
+v=math.clamp(math.floor(v+0.5),self.Min,self.Max)
+self.Value=v
+MXS.scale=v/100
+MXS.apply()
+if self._view then self._view(v)end
+end
+MB.Slider(themeSec,{Obj=scaleObj})
+mxLabel({Text="Drag the title bar to move the menu.",Size=UDim2.new(1,0,1,0),TextSize=10,Parent=themeSec:Row(14)},"Dim")
+end
+
+MXS.apply=function()
+loadPreset()
+for _,fn in ipairs(listeners)do pcall(fn)end
+rootScale.Scale=MXS.scale
+for _,s in ipairs(popupScales)do s.Scale=MXS.scale end
+end
+
+currentTab=tabOrder[1]
+paintTabs()
+root:GetPropertyChangedSignal("Visible"):Connect(closePopup)
+return root
+end
+
 local function buildMain()
 local vp=gui.AbsoluteSize
 table.clear(TABS)
@@ -1563,7 +2199,12 @@ if not mainWin then
 local stale=gui:FindFirstChild("MainMenu")
 if stale then stale:Destroy()end
 table.clear(keyed)
-local ok,res=pcall(buildMain)
+local ok,res=pcall(buildMatcha)
+if not ok then
+warn("[LukeEnhancements] matcha menu failed, using the old one: "..tostring(res))
+if MX.gui then pcall(function()MX.gui:Destroy()end)MX.gui=nil end
+ok,res=pcall(buildMain)
+end
 if not ok then
 
 placeValue.Text="Error - check console (F9)"
@@ -1837,6 +2478,7 @@ if Lib.Unloaded then return end
 Lib.Unloaded=true
 for _,c in ipairs(connections)do pcall(function()c:Disconnect()end)end
 pcall(function()gui:Destroy()end)
+pcall(function()if MX.gui then MX.gui:Destroy()end end)
 end
 function SM:SetLibrary()end
 function SM:IgnoreThemeSettings()end
