@@ -25,6 +25,7 @@ local CoreGui=cloneref_(game:GetService("CoreGui"))
 local VIM=nil
 pcall(function()VIM=cloneref_(game:GetService("VirtualInputManager"))end)
 local LP=Players.LocalPlayer
+while not LP do task.wait(0.1);LP=Players.LocalPlayer end
 local Camera=Workspace.CurrentCamera
 while not Camera do task.wait(0.1);Camera=Workspace.CurrentCamera end
 local U={conns={},cleanups={},dead=false,guis={},nop=function()end}
@@ -43,7 +44,9 @@ if type(rawSetFFlag)=="function" then
  genv.__LukeFFlagGuard=true
  genv.setfflag=function(name,...)
   local key=tostring(name)
-  if (key==AIR_FLAG or key==AIR_FPS_FLAG) and not airFlagState.enabled then return nil end
+  if (key==AIR_FLAG or key==AIR_FPS_FLAG) and not airFlagState.enabled then
+   return
+  end
   return rawSetFFlag(name,...)
  end
 end
@@ -1628,7 +1631,10 @@ if stale then stale:Destroy()end
 table.clear(keyed)
 local ok,res=pcall(buildMain)
 if not ok then
-
+warn("[Luke] Main menu failed:",res)
+pcall(function()
+if Library and Library.Notify then Library:Notify("Menu error: check F9 console",6) end
+end)
 placeValue.Text="Error - check console (F9)"
 return
 end
@@ -1980,12 +1986,22 @@ Lib.IsMobile=isMobile
 return Lib,TM,SM
 end)()
 local Options,Toggles=genv.Options,genv.Toggles
+if not Library then
+warn("[Luke] UI library failed to load")
+error("Luke Enhancements: UI library failed to load - check F9 console", 0)
+end
 Library.ShowCustomCursor=not IS_TOUCH
 Library.NotifySide="Left"
 
 local function T(n)local t=Toggles[n];return t~=nil and t.Value==true end
 local function O(n)local o=Options[n];return o and o.Value end
-local function notify()end
+local function notify(text,duration)
+if Library and type(Library.Notify)=="function" then
+pcall(function()Library:Notify(tostring(text),duration or 4)end)
+else
+pcall(function()print("[Luke]",tostring(text))end)
+end
+end
 local function alive(p)
 local c=p and p.Character
 if not c then return nil end
