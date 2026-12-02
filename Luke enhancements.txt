@@ -3793,67 +3793,7 @@ g:AddToggle("SpeedOn",{Text="velocity speed",Default=false,Tooltip="Sets your ho
 g:AddSlider("SpeedVel",{Text="velocity speed",Default=32,Min=8,Max=300,Rounding=0,Suffix=" studs/s"})
 g:AddToggle("Noclip",{Text="noclip",Default=false})
 g:AddToggle("Bhop",{Text="bunnyhop",Default=false})
-g:AddToggle("HyperSlide",{Text="hyper slide",Default=false,Tooltip="Invisible ceiling above your head + zero slide cooldown (Rivals)"})
--- Hyper Slide, 1:1 with swiftnoob: an invisible ceiling that follows the player (it collides, it isn't queryable) and keeps the slide cooldown at zero.
-do
-local HS={mech=nil,ceiling=nil,active=false,loading=false,conn=nil}
-local function ensure()
-if HS.active then return end
-HS.active=true
-if not HS.mech and not HS.loading then
-HS.loading=true
-task.spawn(function()
-local ok1,scripts=pcall(function()return LP:WaitForChild("PlayerScripts",8)end)
-local ctrl=ok1 and scripts and scripts:WaitForChild("Controllers",8)
-if ctrl then
-local ok2,m=pcall(function()return require(ctrl:WaitForChild("MechanicsController",8))end)
-if ok2 then HS.mech=m end
-end
-HS.loading=false
-end)
-end
-if not HS.ceiling then
-local ceiling=Instance.new("Part")
-ceiling.Name="HyperSlideCeiling"
-ceiling.Size=Vector3.new(8,0.3,8)
-ceiling.Anchored=true
-ceiling.CanCollide=true
-ceiling.Transparency=1
-ceiling.CanQuery=false
-ceiling.CanTouch=false
-ceiling.Material=Enum.Material.SmoothPlastic
-ceiling.Parent=Workspace
-HS.ceiling=ceiling
-end
-end
-local function teardown()
-if not HS.active then return end
-HS.active=false
-HS.mech=nil
-if HS.ceiling then pcall(function()HS.ceiling:Destroy()end)HS.ceiling=nil end
-end
-local function update()
-if not Toggles.HyperSlide.Value then teardown()return end
-ensure()
-if not HS.mech or not HS.ceiling then return end
-if HS.mech._sliding_cooldown and HS.mech._sliding_cooldown>0 then HS.mech._sliding_cooldown=0 end
-local char=LP.Character
-local root=char and char:FindFirstChild("HumanoidRootPart")
-if root then HS.ceiling.CFrame=CFrame.new(root.Position+Vector3.new(0,2.42,0))end
-end
-function HS.set(on)
-if on and not HS.conn and not U.dead then
-HS.conn=RunService.Heartbeat:Connect(function()pcall(update)end)
-elseif not on then
-if HS.conn then HS.conn:Disconnect()HS.conn=nil end
-teardown()
-HS.loading=false
-end
-end
-Toggles.HyperSlide:OnChanged(function()HS.set(Toggles.HyperSlide.Value)end)
-onCleanup(function()HS.set(false)end)
-HS.set(Toggles.HyperSlide.Value)
-end
+g:AddToggle("HyperSlide",{Text="hyper slide",Default=false,Tooltip="Invisible ceiling + zero slide cooldown (Rivals)"})
 local f=Tabs.Move:AddRightGroupbox("other")
 f:AddToggle("FlyOn",{Text="flight / fly hack",Default=false})
 :AddKeyPicker("FlyKey",{Default="F",Mode="Toggle",Text="fly",SyncToggleState=true})
@@ -7819,6 +7759,59 @@ end
 if T("Bhop")and h.FloorMaterial~=Enum.Material.Air and h.MoveDirection.Magnitude>0
 and(IS_TOUCH or UIS:IsKeyDown(Enum.KeyCode.Space))then
 h:ChangeState(Enum.HumanoidStateType.Jumping)
+end
+-- Hyper Slide (from swiftnoob): invisible ceiling + zero slide cooldown
+do
+ local on=T("HyperSlide")
+ if on then
+  if not U.hyperSlideCeiling or not U.hyperSlideCeiling.Parent then
+   local ceiling=Instance.new("Part")
+   ceiling.Name="HyperSlideCeiling"
+   ceiling.Size=Vector3.new(8,0.3,8)
+   ceiling.Anchored=true
+   -- the game checks headroom with queries (raycast/overlap), so it has to be queryable; it doesn't need to collide (that only blocked jumping)
+   ceiling.CanCollide=false
+   ceiling.Transparency=1
+   ceiling.CanQuery=true
+   ceiling.CanTouch=false
+   ceiling.Material=Enum.Material.SmoothPlastic
+   ceiling.Parent=Workspace
+   U.hyperSlideCeiling=ceiling
+  end
+  if not U.hyperSlideMech and not U.hyperSlideLoading then
+   U.hyperSlideLoading=true
+   task.spawn(function()
+    local ok1,scripts=pcall(function()return LP:WaitForChild("PlayerScripts",8)end)
+    local ctrl=ok1 and scripts and scripts:FindFirstChild("Controllers")
+    if ctrl then
+     local m=ctrl:FindFirstChild("MechanicsController")
+     if m then
+      local ok2,mod=pcall(require,m)
+      if ok2 then U.hyperSlideMech=mod end
+     end
+    end
+    U.hyperSlideLoading=false
+   end)
+  end
+  local mech=U.hyperSlideMech
+  if mech and type(mech)=="table" then
+   pcall(function()
+    for _,k in ipairs({"_sliding_cooldown","_slide_cooldown","sliding_cooldown","SlideCooldown"})do
+     if type(mech[k])=="number"and mech[k]>0 then mech[k]=0 end
+    end
+   end)
+  end
+  if U.hyperSlideCeiling and r then
+   U.hyperSlideCeiling.CFrame=CFrame.new(r.Position+Vector3.new(0,2.42,0))
+  end
+ else
+  if U.hyperSlideCeiling then
+   pcall(function()U.hyperSlideCeiling:Destroy()end)
+   U.hyperSlideCeiling=nil
+  end
+  U.hyperSlideMech=nil
+  U.hyperSlideLoading=false
+ end
 end
 if T("JumpOn")then
 if not move.jump then move.jump={h.UseJumpPower,h.JumpPower}end
@@ -12608,6 +12601,8 @@ State.silentActive=false
 for _,c in ipairs(U.conns)do pcall(function()c:Disconnect()end)end
 for _,fn in ipairs(U.cleanups)do pcall(fn)end
 if U.skinUndo then local su=U.skinUndo;U.skinUndo=nil;U.skinLoaded=false;pcall(su)end
+if U.hyperSlideCeiling then pcall(function()U.hyperSlideCeiling:Destroy()end);U.hyperSlideCeiling=nil end
+U.hyperSlideMech=nil;U.hyperSlideLoading=false
 for _,hl in pairs(chams)do pcall(function()hl:Destroy()end)end
 for prop,saved in pairs(worldOrig)do pcall(function()Lighting[prop]=saved.v end)end
 for obj,t in pairs(stripped)do if obj.Parent then pcall(function()obj.Transparency=t end)end end
