@@ -77,7 +77,7 @@ end
 local Library,ThemeManager,SaveManager=(function()
 local Players,UserInputService,GuiService=game:GetService("Players"),UIS,game:GetService("GuiService")
 local TextService=game:GetService("TextService")
-local TITLE="Luke Enhancements"
+local TITLE="Luke enhancements"
 local SCALE,UI_TRANSPARENCY,UI_FONT=1,0.06,Enum.Font.GothamBold
 local isMobile=IS_TOUCH
 if isMobile then SCALE=0.7 end
@@ -1417,7 +1417,7 @@ rebuild()
 end
 -- ===== matcha style menu =====
 -- same pages and controls as before, drawn with the matcha look. The old menu stays as a fallback if this one errors.
-local MXS={preset="Dark",accent=nil,scale=1,apply=nil}
+local MXS={preset="Dark",accent=nil,scale=1,apply=nil,notifs=false,theme=nil}
 local MX_PRESETS={
 {"Dark",Color3.fromRGB(23,23,26),Color3.fromRGB(30,30,34),Color3.fromRGB(226,18,190),Color3.fromRGB(205,205,210)},
 {"Light",Color3.fromRGB(236,236,240),Color3.fromRGB(250,250,252),Color3.fromRGB(200,40,170),Color3.fromRGB(40,40,46)},
@@ -1449,6 +1449,7 @@ MXS.accent=col
 if MXS.apply then MXS.apply()end
 end
 end)
+register("Matcha/Notifs",function()return MXS.notifs end,function(v)if type(v)=="boolean"then MXS.notifs=v end end)
 register("Matcha/Scale",function()return MXS.scale end,function(v)
 v=tonumber(v)
 if v then
@@ -1478,6 +1479,7 @@ end
 local function bindTheme(fn)listeners[#listeners+1]=fn;pcall(fn)end
 local function themed(inst,prop,key)bindTheme(function()inst[prop]=Theme[key]end)end
 loadPreset()
+MXS.theme=Theme
 
 local conns={}
 local function track(c)conns[#conns+1]=c;connections[#connections+1]=c;return c end
@@ -2056,6 +2058,15 @@ MXS.apply()
 if self._view then self._view(v)end
 end
 MB.Slider(themeSec,{Obj=scaleObj})
+do
+local nobj={Text="Notifications",Value=MXS.notifs}
+function nobj:SetValue(v)
+self.Value=v and true or false
+MXS.notifs=self.Value
+if self._view then self._view()end
+end
+MB.Toggle(themeSec,{Obj=nobj})
+end
 MXS.onScale=function()
 scaleObj.Value=math.floor(MXS.scale*100+0.5)
 if scaleObj._view then scaleObj._view(scaleObj.Value)end
@@ -2532,14 +2543,16 @@ end
 end
 function Lib:CreateWindow()return WindowApi end
 function Lib:Notify(text,duration)
-if not notifyHost or Lib.Unloaded then return end
+if not notifyHost or Lib.Unloaded or not MXS.notifs then return end
 text=tostring(text)
+local th=MXS.theme
 local width=TextService:GetTextSize(text,11,UI_FONT,Vector2.new(400,20)).X+20
-local toast=create("Frame",{BackgroundColor3=Color3.fromHex("#1b222c"),BackgroundTransparency=UI_TRANSPARENCY,BorderSizePixel=0,Size=UDim2.fromOffset(width,24)},notifyHost)
+local toast=create("Frame",{BackgroundColor3=th and th.Panel or Color3.fromHex("#1b222c"),BorderSizePixel=0,Size=UDim2.fromOffset(width,24)},notifyHost)
 corner(toast,4)
-create("UIStroke",{Color=Color3.fromHex("#34486a"),Thickness=1},toast)
-create("Frame",{BackgroundColor3=COLORS.Blue,BorderSizePixel=0,Size=UDim2.fromOffset(3,24)},toast)
-label({Text=text,TextSize=11,Position=UDim2.fromOffset(10,0),Size=UDim2.new(1,-12,1,0),TextXAlignment=Enum.TextXAlignment.Left},toast)
+create("UIStroke",{Color=th and th.Accent or Color3.fromHex("#34486a"),Thickness=1},toast)
+create("Frame",{BackgroundColor3=th and th.Accent or COLORS.Blue,BorderSizePixel=0,Size=UDim2.fromOffset(3,24)},toast)
+local tl=label({Text=text,TextSize=11,Position=UDim2.fromOffset(10,0),Size=UDim2.new(1,-12,1,0),TextXAlignment=Enum.TextXAlignment.Left},toast)
+if th then tl.TextColor3=th.Text end
 task.delay(duration or 4,function()if toast.Parent then toast:Destroy()end end)
 end
 function Lib:IsOpen()return activeWindow~=nil and activeWindow.Visible==true end
@@ -3057,7 +3070,7 @@ Oof="rbxassetid://5143383166",Fatality="rbxassetid://6607204928",
 Headshot="rbxassetid://6534948092",Skeet="rbxassetid://5633695679",
 }
 local Window=Library:CreateWindow({
-Title="Luke Enhancements",
+Title="Luke enhancements",
 Center=true,
 AutoShow=true,
 Resizable=not IS_TOUCH,
@@ -3780,7 +3793,67 @@ g:AddToggle("SpeedOn",{Text="velocity speed",Default=false,Tooltip="Sets your ho
 g:AddSlider("SpeedVel",{Text="velocity speed",Default=32,Min=8,Max=300,Rounding=0,Suffix=" studs/s"})
 g:AddToggle("Noclip",{Text="noclip",Default=false})
 g:AddToggle("Bhop",{Text="bunnyhop",Default=false})
-g:AddToggle("HyperSlide",{Text="hyper slide",Default=false,Tooltip="Invisible ceiling + zero slide cooldown (Rivals)"})
+g:AddToggle("HyperSlide",{Text="hyper slide",Default=false,Tooltip="Invisible ceiling above your head + zero slide cooldown (Rivals)"})
+-- Hyper Slide, 1:1 with swiftnoob: an invisible ceiling that follows the player (it collides, it isn't queryable) and keeps the slide cooldown at zero.
+do
+local HS={mech=nil,ceiling=nil,active=false,loading=false,conn=nil}
+local function ensure()
+if HS.active then return end
+HS.active=true
+if not HS.mech and not HS.loading then
+HS.loading=true
+task.spawn(function()
+local ok1,scripts=pcall(function()return LP:WaitForChild("PlayerScripts",8)end)
+local ctrl=ok1 and scripts and scripts:WaitForChild("Controllers",8)
+if ctrl then
+local ok2,m=pcall(function()return require(ctrl:WaitForChild("MechanicsController",8))end)
+if ok2 then HS.mech=m end
+end
+HS.loading=false
+end)
+end
+if not HS.ceiling then
+local ceiling=Instance.new("Part")
+ceiling.Name="HyperSlideCeiling"
+ceiling.Size=Vector3.new(8,0.3,8)
+ceiling.Anchored=true
+ceiling.CanCollide=true
+ceiling.Transparency=1
+ceiling.CanQuery=false
+ceiling.CanTouch=false
+ceiling.Material=Enum.Material.SmoothPlastic
+ceiling.Parent=Workspace
+HS.ceiling=ceiling
+end
+end
+local function teardown()
+if not HS.active then return end
+HS.active=false
+HS.mech=nil
+if HS.ceiling then pcall(function()HS.ceiling:Destroy()end)HS.ceiling=nil end
+end
+local function update()
+if not Toggles.HyperSlide.Value then teardown()return end
+ensure()
+if not HS.mech or not HS.ceiling then return end
+if HS.mech._sliding_cooldown and HS.mech._sliding_cooldown>0 then HS.mech._sliding_cooldown=0 end
+local char=LP.Character
+local root=char and char:FindFirstChild("HumanoidRootPart")
+if root then HS.ceiling.CFrame=CFrame.new(root.Position+Vector3.new(0,2.42,0))end
+end
+function HS.set(on)
+if on and not HS.conn and not U.dead then
+HS.conn=RunService.Heartbeat:Connect(function()pcall(update)end)
+elseif not on then
+if HS.conn then HS.conn:Disconnect()HS.conn=nil end
+teardown()
+HS.loading=false
+end
+end
+Toggles.HyperSlide:OnChanged(function()HS.set(Toggles.HyperSlide.Value)end)
+onCleanup(function()HS.set(false)end)
+HS.set(Toggles.HyperSlide.Value)
+end
 local f=Tabs.Move:AddRightGroupbox("other")
 f:AddToggle("FlyOn",{Text="flight / fly hack",Default=false})
 :AddKeyPicker("FlyKey",{Default="F",Mode="Toggle",Text="fly",SyncToggleState=true})
@@ -3833,7 +3906,7 @@ local AMBIENCE_PRESETS={
 }
 local HIT_FX_LIST={"Sparkles","Stars","Smoke","Fire","Explosion"}
 local MATERIAL_LIST={"ForceField","Neon","Glass","SmoothPlastic","Plastic","Metal","Foil","Ice"}
-local SPAM_PRESETS={"gg","gg ez","good game","nice shot","Luke Enhancements on top","well played"}
+local SPAM_PRESETS={"gg","gg ez","good game","nice shot","Luke enhancements on top","well played"}
 local function sortedKeys(t)
 local list={}
 for k in pairs(t)do list[#list+1]=k end
@@ -3982,7 +4055,7 @@ local u=Tabs.Settings:AddRightGroupbox("extras")
 u:AddButton({Text="rejoin server",Func=function()F.rejoin()end})
 u:AddButton({Text="server hop",Func=function()F.hop()end})
 u:AddButton({Text="unload",Func=function()F.unload()end})
-u:AddToggle("AutoExecute",{Text="auto execute",Default=false,Tooltip="Runs this script automatically when you join a game. Needs the script saved as 'Luke Enhancements.txt' in your executor workspace folder.",Callback=function(v)if F.autoExec then F.autoExec(v)end end})
+u:AddToggle("AutoExecute",{Text="auto execute",Default=false,Tooltip="Runs this script automatically when you join a game. Needs the script saved as 'Luke enhancements.txt' in your executor workspace folder.",Callback=function(v)if F.autoExec then F.autoExec(v)end end})
 local m=Tabs.Settings:AddLeftGroupbox("menu")
 m:AddLabel("menu bind"):AddKeyPicker("MenuKeybind",{Default="RightShift",NoUI=true,Text="menu keybind"})
 Library.ToggleKeybind=Options.MenuKeybind
@@ -7746,54 +7819,6 @@ end
 if T("Bhop")and h.FloorMaterial~=Enum.Material.Air and h.MoveDirection.Magnitude>0
 and(IS_TOUCH or UIS:IsKeyDown(Enum.KeyCode.Space))then
 h:ChangeState(Enum.HumanoidStateType.Jumping)
-end
--- Hyper Slide (from swiftnoob): invisible ceiling + zero slide cooldown
-do
- local on=T("HyperSlide")
- if on then
-  if not U.hyperSlideCeiling or not U.hyperSlideCeiling.Parent then
-   local ceiling=Instance.new("Part")
-   ceiling.Name="HyperSlideCeiling"
-   ceiling.Size=Vector3.new(8,0.3,8)
-   ceiling.Anchored=true
-   ceiling.CanCollide=true
-   ceiling.Transparency=1
-   ceiling.CanQuery=false
-   ceiling.CanTouch=false
-   ceiling.Material=Enum.Material.SmoothPlastic
-   ceiling.Parent=Workspace
-   U.hyperSlideCeiling=ceiling
-  end
-  if not U.hyperSlideMech and not U.hyperSlideLoading then
-   U.hyperSlideLoading=true
-   task.spawn(function()
-    local ok1,scripts=pcall(function()return LP:WaitForChild("PlayerScripts",8)end)
-    local ctrl=ok1 and scripts and scripts:FindFirstChild("Controllers")
-    if ctrl then
-     local m=ctrl:FindFirstChild("MechanicsController")
-     if m then
-      local ok2,mod=pcall(require,m)
-      if ok2 then U.hyperSlideMech=mod end
-     end
-    end
-    U.hyperSlideLoading=false
-   end)
-  end
-  local mech=U.hyperSlideMech
-  if mech and type(mech)=="table" and mech._sliding_cooldown and mech._sliding_cooldown>0 then
-   mech._sliding_cooldown=0
-  end
-  if U.hyperSlideCeiling and r then
-   U.hyperSlideCeiling.CFrame=CFrame.new(r.Position+Vector3.new(0,2.42,0))
-  end
- else
-  if U.hyperSlideCeiling then
-   pcall(function()U.hyperSlideCeiling:Destroy()end)
-   U.hyperSlideCeiling=nil
-  end
-  U.hyperSlideMech=nil
-  U.hyperSlideLoading=false
- end
 end
 if T("JumpOn")then
 if not move.jump then move.jump={h.UseJumpPower,h.JumpPower}end
@@ -11967,7 +11992,7 @@ end)
 local realHead=char:FindFirstChild("Head")
 if realHead then
 for _,d in ipairs(realHead:GetChildren())do
-if d:IsA("Decal")then
+if d:IsA("Decal")or d:IsA("SurfaceAppearance")then
 rec.headStash[#rec.headStash+1]=d
 d.Parent=nil
 end
@@ -12008,8 +12033,9 @@ rec.head.MeshId=head.MeshId
 rec.head.TextureID=head.TextureID
 end
 for _,d in ipairs(mh:GetChildren())do
-if d:IsA("Decal")then
+if d:IsA("Decal")or d:IsA("SurfaceAppearance")then
 d.Parent=head
+rec.mine[d]=true
 rec.made[#rec.made+1]=d
 end
 end
@@ -12382,6 +12408,27 @@ SP.restoreChar(rec)
 SP.chars[p]=nil
 end
 end
+-- safety net: anything of the real avatar that shows up again (the game re-adds it) is taken off at once
+for _,rec in pairs(SP.chars)do
+local ch=rec.char
+if rec.applied and not rec.dead and not rec.busy and ch and ch.Parent then
+for _,c in ipairs(ch:GetChildren())do
+if(c:IsA("Accessory")or c:IsA("Shirt")or c:IsA("Pants")or c:IsA("ShirtGraphic")or c:IsA("CharacterMesh")or c:IsA("BodyColors"))and not rec.mine[c]then
+rec.stash[#rec.stash+1]=c
+pcall(function()c.Parent=nil end)
+end
+end
+local hd=ch:FindFirstChild("Head")
+if hd then
+for _,d in ipairs(hd:GetChildren())do
+if(d:IsA("Decal")or d:IsA("SurfaceAppearance"))and not rec.mine[d]and not table.find(rec.made,d)then
+rec.headStash[#rec.headStash+1]=d
+pcall(function()d.Parent=nil end)
+end
+end
+end
+end
+end
 if SP.cur.active then
 SP.imgStart()
 if os.clock()-(SP.lastRescan or 0)>2 then
@@ -12497,10 +12544,10 @@ for _,old in ipairs({"Luke enhancements/Skinchanger/skins_"..hk..".txt",skinStat
 if isfile(old)then pcall(delfile,old)end
 end
 end)
-local AX_NAMES={"Luke Enhancements.txt","Luke_Enhancements.txt","Luke Enhancements.lua","Luke_Enhancements.lua","LukeEnhancements.txt"}
+local AX_NAMES={"Luke enhancements.txt","Luke Enhancements.txt","Luke_enhancements.txt","Luke_Enhancements.txt","Luke enhancements.lua","Luke Enhancements.lua","Luke_Enhancements.lua","LukeEnhancements.txt"}
 local AX_LOADER=[[
 if not game:IsLoaded()then game.Loaded:Wait()end
-local names={"Luke Enhancements.txt","Luke_Enhancements.txt","Luke Enhancements.lua","Luke_Enhancements.lua","LukeEnhancements.txt"}
+local names={"Luke enhancements.txt","Luke Enhancements.txt","Luke_enhancements.txt","Luke_Enhancements.txt","Luke enhancements.lua","Luke Enhancements.lua","Luke_Enhancements.lua","LukeEnhancements.txt"}
 for _,f in ipairs(names)do
 if isfile and isfile(f)then
 local ok,code=pcall(readfile,f)
@@ -12512,7 +12559,7 @@ return
 end
 end
 ]]
-local AX_LOADER_NAME="Luke Enhancements loader.txt"
+local AX_LOADER_NAME="Luke enhancements loader.txt"
 local AX_DIRS={"autoexec","Autoexec","autoexecute","Autoexecute","../Autoexecute","../autoexecute","../autoexec","../Autoexec"}
 function F.autoExec(on)
 if U.restoring or U.dead then return end
@@ -12538,7 +12585,7 @@ if ok and isfile(path)then wrote[#wrote+1]=dir end
 end
 if queue_on_teleport then pcall(queue_on_teleport,AX_LOADER)end
 if not found then
-notify("auto execute: save this script in your executor's workspace folder as 'Luke Enhancements.txt'",8)
+notify("auto execute: save this script in your executor's workspace folder as 'Luke enhancements.txt'",8)
 elseif#wrote>0 then
 notify("auto execute on ("..found..")",4)
 else
@@ -12561,8 +12608,6 @@ State.silentActive=false
 for _,c in ipairs(U.conns)do pcall(function()c:Disconnect()end)end
 for _,fn in ipairs(U.cleanups)do pcall(fn)end
 if U.skinUndo then local su=U.skinUndo;U.skinUndo=nil;U.skinLoaded=false;pcall(su)end
-if U.hyperSlideCeiling then pcall(function()U.hyperSlideCeiling:Destroy()end);U.hyperSlideCeiling=nil end
-U.hyperSlideMech=nil;U.hyperSlideLoading=false
 for _,hl in pairs(chams)do pcall(function()hl:Destroy()end)end
 for prop,saved in pairs(worldOrig)do pcall(function()Lighting[prop]=saved.v end)end
 for obj,t in pairs(stripped)do if obj.Parent then pcall(function()obj.Transparency=t end)end end
@@ -12580,4 +12625,4 @@ genv.LukeEnhancements=nil
 end
 pcall(function()SaveManager:LoadAutoloadConfig()end)
 
-notify("Luke Enhancements loaded"..(SAFE and" (safe mode)"or""),4)
+notify("Luke enhancements loaded"..(SAFE and" (safe mode)"or""),4)
