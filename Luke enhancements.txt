@@ -3705,18 +3705,32 @@ sa:AddToggle("FovSpin",{Text="spin fov (rainbow)",Default=false})
 sa:AddSlider("FovSpinSpeed",{Text="spin speed",Default=10,Min=1,Max=30,Rounding=0})
 sa:AddToggle("FovFilled",{Text="filled fov circle",Default=false})
 local e=Tabs.Visuals:AddLeftGroupbox("enemy esp")
-e:AddToggle("EspEnemy",{Text="enable enemy esp",Default=true})
+e:AddToggle("EspEnemy",{Text="enabled",Default=true})
 e:AddToggle("EspTeam",{Text="show teammates",Default=false})
-e:AddToggle("EspBox",{Text="bounding box",Default=true}):AddColorPicker("EspBoxColor",{Default=Color3.fromRGB(255,60,60),Title="box color"})
-e:AddToggle("EspFill",{Text="filled box",Default=false}):AddColorPicker("EspFillColor",{Default=Color3.fromRGB(255,60,60),Title="fill color",Transparency=0.7})
-e:AddToggle("EspName",{Text="name tags",Default=true}):AddColorPicker("EspNameColor",{Default=Color3.fromRGB(255,255,255),Title="name color"})
-e:AddToggle("EspHealth",{Text="health bar",Default=true})
-e:AddToggle("EspHealthNum",{Text="health number",Default=false}):AddColorPicker("EspHealthNumColor",{Default=Color3.fromRGB(255,255,255),Title="hp number color"})
-e:AddToggle("EspWeapon",{Text="held item",Default=false}):AddColorPicker("EspWeaponColor",{Default=Color3.fromRGB(255,220,120),Title="item color"})
+e:AddToggle("EspBox",{Text="box",Default=true}):AddColorPicker("EspBoxColor",{Default=Color3.fromRGB(255,60,60),Title="box color 1"}):AddColorPicker("EspBoxColor2",{Default=Color3.fromRGB(255,120,80),Title="box color 2"}):AddColorPicker("EspBoxColor3",{Default=Color3.fromRGB(255,180,100),Title="box color 3"})
+e:AddToggle("EspFill",{Text="fill",Default=false}):AddColorPicker("EspFillColor",{Default=Color3.fromRGB(255,60,60),Title="fill color 1",Transparency=0.7}):AddColorPicker("EspFillColor2",{Default=Color3.fromRGB(255,100,80),Title="fill color 2",Transparency=0.7}):AddColorPicker("EspFillColor3",{Default=Color3.fromRGB(255,140,100),Title="fill color 3",Transparency=0.7})
+e:AddToggle("EspName",{Text="name",Default=true}):AddColorPicker("EspNameColor",{Default=Color3.fromRGB(255,255,255),Title="name color"})
+e:AddToggle("EspHealth",{Text="healthbar",Default=true}):AddColorPicker("EspHealthStart",{Default=Color3.fromRGB(0,255,0),Title="healthbar start"}):AddColorPicker("EspHealthMid",{Default=Color3.fromRGB(255,220,60),Title="healthbar middle"}):AddColorPicker("EspHealthEnd",{Default=Color3.fromRGB(255,60,60),Title="healthbar end"})
+e:AddToggle("EspHealthResize",{Text="healthbar resize",Default=false})
+e:AddToggle("EspHealthMoving",{Text="moving healthbar",Default=false})
+e:AddDropdown("EspHealthType",{Text="healthbar type",Values={"solid color","gradient","rainbow"},Default="gradient"})
+e:AddSlider("EspHealthSlices",{Text="healthbar slices",Default=1,Min=1,Max=6,Rounding=0})
+e:AddSlider("EspHealthSpeed",{Text="healthbar speed",Default=1,Min=0,Max=5,Rounding=1})
+e:AddSlider("EspHealthLerp",{Text="health lerp",Default=0.05,Min=0.01,Max=1,Rounding=2})
+e:AddToggle("EspHealthNum",{Text="health text",Default=false}):AddColorPicker("EspHealthNumColor",{Default=Color3.fromRGB(255,255,255),Title="hp text color"})
+e:AddToggle("EspWeapon",{Text="weapon",Default=false}):AddColorPicker("EspWeaponColor",{Default=Color3.fromRGB(255,220,120),Title="weapon color"})
 e:AddToggle("EspDist",{Text="distance",Default=true}):AddColorPicker("EspDistColor",{Default=Color3.fromRGB(200,200,200),Title="distance color"})
-e:AddToggle("ChamsOn",{Text="enable enemy chams",Default=false})
-e:AddToggle("Skeleton",{Text="skeleton esp",Default=false}):AddColorPicker("SkeletonColor",{Default=Color3.fromRGB(255,255,255),Title="skeleton color"})
+e:AddToggle("Skeleton",{Text="skeleton",Default=false}):AddColorPicker("SkeletonColor",{Default=Color3.fromRGB(255,255,255),Title="skeleton color 1"}):AddColorPicker("SkeletonColor2",{Default=Color3.fromRGB(255,255,255),Title="skeleton color 2"}):AddColorPicker("SkeletonColor3",{Default=Color3.fromRGB(255,255,255),Title="skeleton color 3"})
 e:AddToggle("SkeletonOutline",{Text="skeleton outline",Default=false})
+e:AddSlider("SkeletonThick",{Text="skeleton thickness",Default=1,Min=1,Max=3,Rounding=0,Suffix=" px"})
+e:AddToggle("ChamsOn",{Text="chams",Default=false}):AddColorPicker("ChamsFill",{Default=Color3.fromRGB(255,60,60),Title="chams fill"}):AddColorPicker("ChamsOutline",{Default=Color3.fromRGB(255,255,255),Title="chams outline"})
+e:AddSlider("ChamsFillT",{Text="chams fill transparency",Default=0.5,Min=0,Max=1,Rounding=2})
+e:AddSlider("ChamsOutlineT",{Text="chams outline transparency",Default=0,Min=0,Max=1,Rounding=2})
+e:AddToggle("ChamsTeam",{Text="chams teammates",Default=false})
+e:AddToggle("ChamsDepth",{Text="chams depth check",Default=false})
+e:AddToggle("EspTracers",{Text="tracers",Default=false}):AddColorPicker("EspTracerColor",{Default=Color3.fromRGB(255,255,255),Title="tracer color"})
+e:AddDropdown("EspTracerOrigin",{Text="tracer origin",Values={"Bottom","Center","Top","Mouse"},Default="Bottom"})
+-- text (kept Luke-style as requested)
 local tm=Tabs.Visuals:AddLeftGroupbox("text")
 tm:AddToggle("EspDisplayName",{Text="use display names",Default=false})
 tm:AddDropdown("EspBounds",{Text="box shape",Values={"Dynamic","Fixed"},Default="Dynamic",Tooltip="Dynamic fits the real body size, fixed is a plain upright box"})
@@ -3724,28 +3738,36 @@ tm:AddDropdown("EspFont",{Text="esp font",Values={"UI","Boldo","Starborn"},Defau
 tm:AddSlider("EspFontSize",{Text="esp font size",Default=13,Min=8,Max=24,Rounding=0})
 tm:AddDropdown("EspCase",{Text="text case",Values={"Normal","lowercase","UPPERCASE"},Default="Normal"})
 tm:AddSlider("EspMaxDist",{Text="max render distance",Default=2000,Min=100,Max=10000,Rounding=0})
-local c=Tabs.Visuals:AddRightGroupbox("options")
-c:AddToggle("ChamsTeam",{Text="include teammates",Default=false})
-c:AddLabel("fill color"):AddColorPicker("ChamsFill",{Default=Color3.fromRGB(255,60,60),Title="chams fill"})
-c:AddSlider("ChamsFillT",{Text="fill transparency",Default=0.5,Min=0,Max=1,Rounding=2})
-c:AddLabel("outline color"):AddColorPicker("ChamsOutline",{Default=Color3.fromRGB(255,255,255),Title="chams outline"})
-c:AddToggle("ChamsDepth",{Text="visible depth check",Default=false,Tooltip="Hide chams behind walls"})
-
-local ch=Tabs.Visuals:AddRightGroupbox("custom crosshair")
-ch:AddToggle("CrossHideGame",{Text="remove game crosshair",Default=false,Tooltip="Hides the game's own crosshair / reticle"})
-ch:AddToggle("Cross",{Text="custom crosshair",Default=false}):AddColorPicker("CrossColor",{Default=Color3.fromRGB(0,255,120),Title="crosshair color"})
-ch:AddToggle("CrossRainbow",{Text="rainbow crosshair",Default=false})
-ch:AddSlider("CrossRainbowSpeed",{Text="rainbow speed",Default=3,Min=1,Max=10,Rounding=0})
-ch:AddToggle("CrossOutline",{Text="crosshair outlines",Default=true})
+-- options replaced with UE target hud
+local th=Tabs.Visuals:AddRightGroupbox("target hud")
+th:AddToggle("TargetHud",{Text="enabled",Default=false}):AddColorPicker("TargetHudAccent",{Default=Color3.fromRGB(28,111,224),Title="accent color"})
+th:AddToggle("TargetHudAvatar",{Text="show avatar",Default=true})
+th:AddToggle("TargetHudHealth",{Text="show health",Default=true})
+th:AddToggle("TargetHudWeapon",{Text="show weapon",Default=true})
+th:AddToggle("TargetHudDistance",{Text="show distance",Default=true})
+th:AddSlider("TargetHudScale",{Text="ui scale",Default=100,Min=50,Max=235,Rounding=0,Suffix=" %"})
+th:AddSlider("TargetHudItemScale",{Text="item scale",Default=100,Min=75,Max=235,Rounding=0,Suffix=" %"})
+th:AddSlider("TargetHudPosX",{Text="offset x",Default=50,Min=0,Max=100,Rounding=0,Suffix=" %"})
+th:AddSlider("TargetHudPosY",{Text="offset y",Default=85,Min=0,Max=100,Rounding=0,Suffix=" %"})
+th:AddDropdown("TargetHudShow",{Text="show targets",Values={"aimbot","ragebot","any"},Default="any"})
+-- UE-style crosshair
+local ch=Tabs.Visuals:AddRightGroupbox("crosshair")
+ch:AddToggle("CrossHideGame",{Text="remove game crosshair",Default=false})
+ch:AddToggle("Cross",{Text="enabled",Default=false}):AddColorPicker("CrossColor1",{Default=Color3.fromRGB(255,255,255),Title="line one"}):AddColorPicker("CrossColor2",{Default=Color3.fromRGB(255,255,255),Title="line two"}):AddColorPicker("CrossColor3",{Default=Color3.fromRGB(255,255,255),Title="line three"}):AddColorPicker("CrossColor4",{Default=Color3.fromRGB(255,255,255),Title="line four"}):AddColorPicker("CrossColor",{Default=Color3.fromRGB(255,255,255),Title="fallback color"})
+ch:AddToggle("CrossOutline",{Text="outline",Default=true}):AddColorPicker("CrossOutlineColor1",{Default=Color3.fromRGB(0,0,0),Title="outline one"}):AddColorPicker("CrossOutlineColor2",{Default=Color3.fromRGB(0,0,0),Title="outline two"}):AddColorPicker("CrossOutlineColor3",{Default=Color3.fromRGB(0,0,0),Title="outline three"}):AddColorPicker("CrossOutlineColor4",{Default=Color3.fromRGB(0,0,0),Title="outline four"})
+ch:AddSlider("CrossAngle",{Text="rotation",Default=0,Min=0,Max=360,Rounding=0,Suffix=" deg"})
+ch:AddSlider("CrossSpinSpeed",{Text="rotation speed",Default=0,Min=0,Max=5,Rounding=1,Suffix=" rps",Tooltip="0 = static; uses rotation as base"})
+ch:AddToggle("CrossSpin",{Text="spin",Default=false})
+ch:AddSlider("CrossBounce",{Text="bounce",Default=0,Min=0,Max=300,Rounding=0,Suffix=" px"})
+ch:AddSlider("CrossBounceSpeed",{Text="bounce speed",Default=1,Min=0.1,Max=5,Rounding=1,Suffix=" x"})
+ch:AddSlider("CrossGap",{Text="offset",Default=5,Min=0,Max=100,Rounding=0,Suffix=" px"})
+ch:AddSlider("CrossLen",{Text="length",Default=20,Min=5,Max=200,Rounding=0,Suffix=" px"})
+ch:AddSlider("CrossThick",{Text="thickness",Default=2,Min=1,Max=10,Rounding=0,Suffix=" px"})
 ch:AddToggle("CrossDot",{Text="center dot",Default=false})
-ch:AddSlider("CrossDotSize",{Text="center dot size",Default=3,Min=1,Max=10,Rounding=0})
-ch:AddToggle("CrossT",{Text="t-shape (no top line)",Default=false})
-ch:AddSlider("CrossLen",{Text="crosshair length",Default=10,Min=2,Max=50,Rounding=0})
-ch:AddSlider("CrossGap",{Text="crosshair gap / offset",Default=4,Min=0,Max=40,Rounding=0})
-ch:AddSlider("CrossThick",{Text="crosshair thickness",Default=2,Min=1,Max=8,Rounding=0})
-ch:AddToggle("CrossSpin",{Text="dynamic rotation (spin)",Default=false})
-ch:AddSlider("CrossSpinSpeed",{Text="spin speed",Default=90,Min=10,Max=720,Rounding=0})
-ch:AddSlider("CrossAngle",{Text="static rotation angle",Default=0,Min=0,Max=90,Rounding=0})
+ch:AddSlider("CrossDotSize",{Text="dot size",Default=3,Min=1,Max=12,Rounding=0})
+ch:AddToggle("CrossT",{Text="t-shape",Default=false})
+ch:AddToggle("CrossRainbow",{Text="rainbow",Default=false})
+ch:AddSlider("CrossRainbowSpeed",{Text="rainbow speed",Default=3,Min=1,Max=10,Rounding=0})
 end
 do
 local tx=Tabs.Textures:AddLeftGroupbox("textures")
@@ -3757,7 +3779,7 @@ tx:AddToggle("TexAlya",{Text="luke textures 3",Default=false,Tooltip="Alya arena
 end
 do
 local l=Tabs.World:AddLeftGroupbox("world lighting modulation")
-l:AddToggle("AmbOn",{Text="ambient override",Default=false}):AddColorPicker("AmbColor",{Default=Color3.fromRGB(120,120,160),Title="ambient"})
+l:AddToggle("AmbOn",{Text="ambient",Default=false}):AddColorPicker("AmbColor",{Default=Color3.fromRGB(120,120,160),Title="ambient"})
 l:AddToggle("OutAmbOn",{Text="outdoor ambient override",Default=false}):AddColorPicker("OutAmbColor",{Default=Color3.fromRGB(150,150,180),Title="outdoor ambient"})
 l:AddToggle("BrightOn",{Text="override brightness",Default=false})
 l:AddSlider("BrightVal",{Text="brightness value",Default=2,Min=0,Max=10,Rounding=1})
@@ -3770,7 +3792,7 @@ l:AddSlider("ExposureVal",{Text="exposure value",Default=0,Min=-3,Max=3,Rounding
 local s=Tabs.World:AddRightGroupbox("skybox & atmosphere")
 s:AddToggle("SkyOn",{Text="enable skybox override",Default=false,Callback=function()F.applySky()end})
 s:AddDropdown("SkyPreset",{Text="skybox preset",Values=SKYBOX_NAMES,Default=SKYBOX_NAMES[1]or"none",Callback=function()F.applySky()end})
-s:AddToggle("AtmOn",{Text="atmosphere changer",Default=false}):AddColorPicker("AtmColor",{Default=Color3.fromRGB(200,170,255),Title="atmosphere color"})
+s:AddToggle("AtmOn",{Text="atmosphere",Default=false}):AddColorPicker("AtmColor",{Default=Color3.fromRGB(200,170,255),Title="atmosphere color"})
 s:AddSlider("AtmDecay",{Text="atmosphere decay",Default=0.5,Min=0,Max=1,Rounding=2})
 s:AddSlider("AtmDensity",{Text="atmosphere density",Default=0.3,Min=0,Max=1,Rounding=2})
 s:AddSlider("AtmHaze",{Text="atmosphere haze",Default=1,Min=0,Max=10,Rounding=1})
@@ -3793,7 +3815,67 @@ g:AddToggle("SpeedOn",{Text="velocity speed",Default=false,Tooltip="Sets your ho
 g:AddSlider("SpeedVel",{Text="velocity speed",Default=32,Min=8,Max=300,Rounding=0,Suffix=" studs/s"})
 g:AddToggle("Noclip",{Text="noclip",Default=false})
 g:AddToggle("Bhop",{Text="bunnyhop",Default=false})
-g:AddToggle("HyperSlide",{Text="hyper slide",Default=false,Tooltip="Invisible ceiling + zero slide cooldown (Rivals)"})
+g:AddToggle("HyperSlide",{Text="hyper slide",Default=false,Tooltip="Invisible ceiling above your head + zero slide cooldown (Rivals)"})
+-- Hyper Slide, 1:1 with swiftnoob: an invisible ceiling that follows the player (it collides, it isn't queryable) and keeps the slide cooldown at zero.
+do
+local HS={mech=nil,ceiling=nil,active=false,loading=false,conn=nil}
+local function ensure()
+if HS.active then return end
+HS.active=true
+if not HS.mech and not HS.loading then
+HS.loading=true
+task.spawn(function()
+local ok1,scripts=pcall(function()return LP:WaitForChild("PlayerScripts",8)end)
+local ctrl=ok1 and scripts and scripts:WaitForChild("Controllers",8)
+if ctrl then
+local ok2,m=pcall(function()return require(ctrl:WaitForChild("MechanicsController",8))end)
+if ok2 then HS.mech=m end
+end
+HS.loading=false
+end)
+end
+if not HS.ceiling then
+local ceiling=Instance.new("Part")
+ceiling.Name="HyperSlideCeiling"
+ceiling.Size=Vector3.new(8,0.3,8)
+ceiling.Anchored=true
+ceiling.CanCollide=true
+ceiling.Transparency=1
+ceiling.CanQuery=false
+ceiling.CanTouch=false
+ceiling.Material=Enum.Material.SmoothPlastic
+ceiling.Parent=Workspace
+HS.ceiling=ceiling
+end
+end
+local function teardown()
+if not HS.active then return end
+HS.active=false
+HS.mech=nil
+if HS.ceiling then pcall(function()HS.ceiling:Destroy()end)HS.ceiling=nil end
+end
+local function update()
+if not Toggles.HyperSlide.Value then teardown()return end
+ensure()
+if not HS.mech or not HS.ceiling then return end
+if HS.mech._sliding_cooldown and HS.mech._sliding_cooldown>0 then HS.mech._sliding_cooldown=0 end
+local char=LP.Character
+local root=char and char:FindFirstChild("HumanoidRootPart")
+if root then HS.ceiling.CFrame=CFrame.new(root.Position+Vector3.new(0,2.42,0))end
+end
+function HS.set(on)
+if on and not HS.conn and not U.dead then
+HS.conn=RunService.Heartbeat:Connect(function()pcall(update)end)
+elseif not on then
+if HS.conn then HS.conn:Disconnect()HS.conn=nil end
+teardown()
+HS.loading=false
+end
+end
+Toggles.HyperSlide:OnChanged(function()HS.set(Toggles.HyperSlide.Value)end)
+onCleanup(function()HS.set(false)end)
+HS.set(Toggles.HyperSlide.Value)
+end
 local f=Tabs.Move:AddRightGroupbox("other")
 f:AddToggle("FlyOn",{Text="flight / fly hack",Default=false})
 :AddKeyPicker("FlyKey",{Default="F",Mode="Toggle",Text="fly",SyncToggleState=true})
@@ -4538,27 +4620,49 @@ local show=T("Cross")
 cross.root.Visible=show
 if not show then return end
 local o=aimOrigin()
+local bounce=O("CrossBounce")or 0
+local bspd=O("CrossBounceSpeed")or 1
+local boff=0
+if bounce>0 then
+boff=math.sin(tick()*bspd*math.pi*2)*(bounce*0.5)
+end
 cross.root.Position=UDim2.fromOffset(o.X,o.Y)
-local col=T("CrossRainbow")and rainbow((O("CrossRainbowSpeed")or 3)/10)or O("CrossColor")
-local len,gap,th=O("CrossLen"),O("CrossGap"),O("CrossThick")
+local function lineCol(i)
+if T("CrossRainbow")then return rainbow(((O("CrossRainbowSpeed")or 3)/10)+(i*0.08))end
+local k=({"CrossColor1","CrossColor2","CrossColor3","CrossColor4"})[i]
+local v=O(k)
+if typeof(v)=="Color3"then return v end
+return O("CrossColor")or Color3.new(1,1,1)
+end
+local function outlineCol(i)
+local k=({"CrossOutlineColor1","CrossOutlineColor2","CrossOutlineColor3","CrossOutlineColor4"})[i]
+local v=O(k)
+if typeof(v)=="Color3"then return v end
+return Color3.new(0,0,0)
+end
+local len,gap,th=O("CrossLen")or 20,(O("CrossGap")or 5)+boff,O("CrossThick")or 2
 local outline=T("CrossOutline")
-local function set(b,w,h,x,y,visible)
+local function set(b,w,h,x,y,visible,ci)
 b.f.Visible=visible
 b.f.Size=UDim2.fromOffset(w,h)
 b.f.Position=UDim2.new(0.5,x,0.5,y)
-b.f.BackgroundColor3=col
+b.f.BackgroundColor3=lineCol(ci)
 b.st.Enabled=outline
+if outline then b.st.Color=outlineCol(ci)end
 end
-set(cross.top,th,len,0,-(gap+len/2),not T("CrossT"))
-set(cross.bottom,th,len,0,gap+len/2,true)
-set(cross.left,len,th,-(gap+len/2),0,true)
-set(cross.right,len,th,gap+len/2,0,true)
-local ds=O("CrossDotSize")
-set(cross.dot,ds,ds,0,0,T("CrossDot"))
-if T("CrossSpin")then
-cross.root.Rotation=(tick()*(O("CrossSpinSpeed")or 90))%360
+set(cross.top,th,len,0,-(gap+len/2),not T("CrossT"),1)
+set(cross.bottom,th,len,0,gap+len/2,true,2)
+set(cross.left,len,th,-(gap+len/2),0,true,3)
+set(cross.right,len,th,gap+len/2,0,true,4)
+local ds=O("CrossDotSize")or 3
+set(cross.dot,ds,ds,0,0,T("CrossDot"),1)
+local base=O("CrossAngle")or 0
+local rps=O("CrossSpinSpeed")or 0
+if T("CrossSpin")or rps>0 then
+local spd=T("CrossSpin")and(rps>0 and rps*360 or 90)or(rps*360)
+cross.root.Rotation=(base+tick()*spd)%360
 else
-cross.root.Rotation=O("CrossAngle")or 0
+cross.root.Rotation=base
 end
 end
 local hud={}
@@ -4609,13 +4713,43 @@ State.hudTarget=tgt
 if tgt then State.recentKey,State.recentT=tgt.key,tick()end
 if not tgt then hud.frame.Visible=false;return end
 hud.frame.Visible=true
-hud.scale.Scale=O("TargetHudScale")or 1
+hud.scale.Scale=(O("TargetHudScale")or 100)/100
+local px=(O("TargetHudPosX")or 50)/100
+local py=(O("TargetHudPosY")or 85)/100
+hud.frame.AnchorPoint=Vector2.new(0.5,1)
+hud.frame.Position=UDim2.new(px,0,py,0)
+local mode=O("TargetHudShow")or"any"
+if mode=="aimbot"and not State.aimTarget then hud.frame.Visible=false;return end
+if mode=="ragebot"and not(T("RageOn")and State.aimTarget)then
+ -- still show silent/aim target if rage path empty
+end
 local h=tgt.hum
 local frac=math.clamp(h.Health/math.max(h.MaxHealth,1),0,1)
 hud.name.Text=tgt.display..((tgt.player and tgt.display~=tgt.name)and(" (@"..tgt.name..")")or"")
+if T("TargetHudHealth")~=false then
+hud.bar.Visible=true
 hud.bar.Size=UDim2.fromScale(frac,1)
+local acc=O("TargetHudAccent")
+if typeof(acc)=="Color3"then
+hud.bar.BackgroundColor3=Color3.fromRGB(255,60,60):Lerp(acc,frac)
+else
 hud.bar.BackgroundColor3=Color3.fromRGB(255,60,60):Lerp(Color3.fromRGB(0,255,90),frac)
-hud.info.Text=string.format("HP %d/%d  |  %d studs",h.Health,h.MaxHealth,(tgt.pos-Camera.CFrame.Position).Magnitude)
+end
+else
+hud.bar.Visible=false
+end
+local bits={}
+if T("TargetHudHealth")~=false then bits[#bits+1]=string.format("HP %d/%d",h.Health,h.MaxHealth)end
+if T("TargetHudDistance")~=false then bits[#bits+1]=string.format("%d studs",(tgt.pos-Camera.CFrame.Position).Magnitude)end
+if T("TargetHudWeapon")then
+local wep=""
+pcall(function()
+local tool=tgt.char and tgt.char:FindFirstChildOfClass("Tool")
+if tool then wep=tool.Name end
+end)
+if wep~=""then bits[#bits+1]=wep end
+end
+hud.info.Text=table.concat(bits,"  |  ")
 end
 local function playSound(id,vol)
 task.spawn(function()
@@ -5139,13 +5273,15 @@ weapon_color1=function()return pickColor("EspWeaponColor",Color3.fromRGB(255,220
 distance=function()return T("EspDist")end,
 distance_color1=function()return pickColor("EspDistColor",Color3.fromRGB(200,200,200))end,
 healthbar=function()return T("EspHealth")end,
-healthbar_type=function()return"gradient"end,
-healthbar_color_start=function()return Color3.fromRGB(80,255,120)end,
-healthbar_color_middle=function()return Color3.fromRGB(255,220,60)end,
-healthbar_color_end=function()return Color3.fromRGB(255,60,60)end,
-healthbar_slices=function()return 1 end,
-healthbar_speed=function()return 1 end,
-healthbar_health_lerp=function()return 0.12 end,
+healthbar_type=function()return O("EspHealthType")or"gradient"end,
+healthbar_color_start=function()return pickColor("EspHealthStart",Color3.fromRGB(0,255,0))end,
+healthbar_color_middle=function()return pickColor("EspHealthMid",Color3.fromRGB(255,220,60))end,
+healthbar_color_end=function()return pickColor("EspHealthEnd",Color3.fromRGB(255,60,60))end,
+healthbar_slices=function()return O("EspHealthSlices")or 1 end,
+healthbar_speed=function()return O("EspHealthSpeed")or 1 end,
+healthbar_health_lerp=function()return O("EspHealthLerp")or 0.05 end,
+healthbar_moving=function()return T("EspHealthMoving")end,
+healthbar_resize=function()return T("EspHealthResize")end,
 flag_health_text=function()return T("EspHealthNum")end,
 flag_prefix=function()return"minimal"end,
 flag_bridge=function()return": "end,
@@ -5154,8 +5290,8 @@ flag_health_text_color1=function()return pickColor("EspHealthNumColor",Color3.ne
 flag_health_text_color2=function()return pickColor("EspHealthNumColor",Color3.new(1,1,1))end,
 skeleton=function()return T("Skeleton")end,
 skeleton_color1=function()return pickColor("SkeletonColor",Color3.new(1,1,1))end,
-skeleton_color2=function()return pickColor("SkeletonColor",Color3.new(1,1,1))end,
-skeleton_color3=function()return pickColor("SkeletonColor",Color3.new(1,1,1))end,
+skeleton_color2=function()return pickColor("SkeletonColor2",pickColor("SkeletonColor",Color3.new(1,1,1)))end,
+skeleton_color3=function()return pickColor("SkeletonColor3",pickColor("SkeletonColor",Color3.new(1,1,1)))end,
 skeleton_outline=function()return T("SkeletonOutline")end,
 skeleton_thickness=function()return O("SkeletonThick")or 1 end,
 }
@@ -7759,59 +7895,6 @@ end
 if T("Bhop")and h.FloorMaterial~=Enum.Material.Air and h.MoveDirection.Magnitude>0
 and(IS_TOUCH or UIS:IsKeyDown(Enum.KeyCode.Space))then
 h:ChangeState(Enum.HumanoidStateType.Jumping)
-end
--- Hyper Slide (from swiftnoob): invisible ceiling + zero slide cooldown
-do
- local on=T("HyperSlide")
- if on then
-  if not U.hyperSlideCeiling or not U.hyperSlideCeiling.Parent then
-   local ceiling=Instance.new("Part")
-   ceiling.Name="HyperSlideCeiling"
-   ceiling.Size=Vector3.new(8,0.3,8)
-   ceiling.Anchored=true
-   -- the game checks headroom with queries (raycast/overlap), so it has to be queryable; it doesn't need to collide (that only blocked jumping)
-   ceiling.CanCollide=false
-   ceiling.Transparency=1
-   ceiling.CanQuery=true
-   ceiling.CanTouch=false
-   ceiling.Material=Enum.Material.SmoothPlastic
-   ceiling.Parent=Workspace
-   U.hyperSlideCeiling=ceiling
-  end
-  if not U.hyperSlideMech and not U.hyperSlideLoading then
-   U.hyperSlideLoading=true
-   task.spawn(function()
-    local ok1,scripts=pcall(function()return LP:WaitForChild("PlayerScripts",8)end)
-    local ctrl=ok1 and scripts and scripts:FindFirstChild("Controllers")
-    if ctrl then
-     local m=ctrl:FindFirstChild("MechanicsController")
-     if m then
-      local ok2,mod=pcall(require,m)
-      if ok2 then U.hyperSlideMech=mod end
-     end
-    end
-    U.hyperSlideLoading=false
-   end)
-  end
-  local mech=U.hyperSlideMech
-  if mech and type(mech)=="table" then
-   pcall(function()
-    for _,k in ipairs({"_sliding_cooldown","_slide_cooldown","sliding_cooldown","SlideCooldown"})do
-     if type(mech[k])=="number"and mech[k]>0 then mech[k]=0 end
-    end
-   end)
-  end
-  if U.hyperSlideCeiling and r then
-   U.hyperSlideCeiling.CFrame=CFrame.new(r.Position+Vector3.new(0,2.42,0))
-  end
- else
-  if U.hyperSlideCeiling then
-   pcall(function()U.hyperSlideCeiling:Destroy()end)
-   U.hyperSlideCeiling=nil
-  end
-  U.hyperSlideMech=nil
-  U.hyperSlideLoading=false
- end
 end
 if T("JumpOn")then
 if not move.jump then move.jump={h.UseJumpPower,h.JumpPower}end
@@ -12601,8 +12684,6 @@ State.silentActive=false
 for _,c in ipairs(U.conns)do pcall(function()c:Disconnect()end)end
 for _,fn in ipairs(U.cleanups)do pcall(fn)end
 if U.skinUndo then local su=U.skinUndo;U.skinUndo=nil;U.skinLoaded=false;pcall(su)end
-if U.hyperSlideCeiling then pcall(function()U.hyperSlideCeiling:Destroy()end);U.hyperSlideCeiling=nil end
-U.hyperSlideMech=nil;U.hyperSlideLoading=false
 for _,hl in pairs(chams)do pcall(function()hl:Destroy()end)end
 for prop,saved in pairs(worldOrig)do pcall(function()Lighting[prop]=saved.v end)end
 for obj,t in pairs(stripped)do if obj.Parent then pcall(function()obj.Transparency=t end)end end
